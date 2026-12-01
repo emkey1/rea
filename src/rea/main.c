@@ -812,13 +812,40 @@ static ParsedDiagnostic *takePendingWarnings(int *outCount) {
     return items;
 }
 
+/* The program path and format a halt() at exit needs to report what the run
+ * wrote to the captured stderr. */
+static PSCAL_THREAD_LOCAL const char *gPendingRunPath = NULL;
+static PSCAL_THREAD_LOCAL int gPendingRunToon = 0;
+
+static bool textHasContent(const char *text) {
+    for (const char *c = text; c && *c; c++) {
+        if (!isspace((unsigned char)*c)) return true;
+    }
+    return false;
+}
+
 static void flushPendingWarnings(void) {
     int count = 0;
     ParsedDiagnostic *items;
 
     if (gPendingRunCapture) {
-        diagnosticCaptureEnd(gPendingRunCapture);
+        /* halt() left through exit() with stderr still captured. Aether's
+         * array-slice bounds and @pre/@post guards end that way (a write to
+         * stderr, then halt(1)), and the capture was dropped: under
+         * --diagnostics-json the run exited 1 with an empty stderr (a model
+         * tester, 2026-12-01). What it captured is reported now. */
+        DiagnosticCapture *capture = gPendingRunCapture;
         gPendingRunCapture = NULL;
+        diagnosticCaptureEnd(capture);
+        char *text = diagnosticCaptureRead(capture);
+        if (textHasContent(text)) {
+            int warningCount = 0;
+            ParsedDiagnostic *warnings = takePendingWarnings(&warningCount);
+            emitRuntimeDiagnosticsFromText(stderr, text, gPendingRunPath, gPendingRunToon,
+                                           warnings, warningCount);
+        }
+        free(text);
+        diagnosticCaptureDispose(capture);
     }
     items = takePendingWarnings(&count);
     if (count > 0) {
@@ -831,19 +858,19 @@ static void flushPendingWarnings(void) {
     freeParsedDiagnostics(items, count);
 }
 
+static pthread_once_t gPendingFlushOnce = PTHREAD_ONCE_INIT;
+
 static void registerPendingWarningsFlush(void) {
     atexit(flushPendingWarnings);
 }
 
 static void holdPendingWarnings(ParsedDiagnostic *items, int count, int asToon) {
-    static pthread_once_t registered = PTHREAD_ONCE_INIT;
-
     freeParsedDiagnostics(gPendingWarnings, gPendingWarningCount);
     gPendingWarnings = items;
     gPendingWarningCount = count;
     gPendingWarningsToon = asToon;
     if (count > 0) {
-        pthread_once(&registered, registerPendingWarningsFlush);
+        pthread_once(&gPendingFlushOnce, registerPendingWarningsFlush);
     }
 }
 
@@ -1391,7 +1418,12 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                 fprintf(stderr, "Warning: failed to initialize runtime diagnostics capture (%s); continuing without structured diagnostics.\n", strerror(errno));
                 runtimeDiagCapture.enabled = 0;
             }
-            if (runtimeDiagCapture.enabled) gPendingRunCapture = &runtimeDiagCapture;
+            if (runtimeDiagCapture.enabled) {
+                gPendingRunCapture = &runtimeDiagCapture;
+                gPendingRunPath = path;
+                gPendingRunToon = diagnostics_toon;
+                pthread_once(&gPendingFlushOnce, registerPendingWarningsFlush);
+            }
             reaInstallSigint();
             VM vm;
             initVM(&vm);
@@ -1412,14 +1444,19 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             gPendingRunCapture = NULL;
             if (runtimeDiagCapture.enabled) {
                 diagnosticCaptureEnd(&runtimeDiagCapture);
-                if (result != INTERPRET_OK) {
+                char *diagText = diagnosticCaptureRead(&runtimeDiagCapture);
+                /* A run that ended normally can still have written to stderr:
+                 * a task whose builtin failed on its worker reports it there
+                 * while the program carries on. That text was dropped, so
+                 * under --diagnostics-json the failure left no trace (a model
+                 * tester, 2026-12-01). */
+                if (result != INTERPRET_OK || textHasContent(diagText)) {
                     int warningCount = 0;
                     ParsedDiagnostic *warnings = takePendingWarnings(&warningCount);
-                    char *diagText = diagnosticCaptureRead(&runtimeDiagCapture);
                     emitRuntimeDiagnosticsFromText(stderr, diagText, path, diagnostics_toon,
                                                    warnings, warningCount);
-                    free(diagText);
                 }
+                free(diagText);
                 diagnosticCaptureDispose(&runtimeDiagCapture);
             }
         }
