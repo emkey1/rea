@@ -228,7 +228,22 @@ static void reportReaLineError(int line, const char *fmt, ...) {
  * name, if it has one. An empty hint means the front end has already reported
  * this name with a better diagnostic: print nothing (the caller still counts
  * the error, so the compile fails). */
+static PSCAL_THREAD_LOCAL int gLastNotInScopeLine = -1;
+static PSCAL_THREAD_LOCAL char gLastNotInScopeIdent[128];
+
 static void reportReaNotInScope(int line, const char *ident) {
+    /* A qualified call on an unknown name (`Nowhere.f(1)`) visits its receiver
+     * twice, and `i = i + 1` names `i` twice, so the same "identifier 'x' not in
+     * scope." was printed twice for one line: two records under
+     * --diagnostics-json (a model tester, 2026-12-01). One per name and line;
+     * the caller still counts each. */
+    if (ident && line == gLastNotInScopeLine &&
+        strncmp(gLastNotInScopeIdent, ident, sizeof(gLastNotInScopeIdent)) == 0) {
+        return;
+    }
+    gLastNotInScopeLine = line;
+    snprintf(gLastNotInScopeIdent, sizeof(gLastNotInScopeIdent), "%s", ident ? ident : "");
+
     const char *hint = reaFrontendUnknownIdentifierHint(ident);
 
     if (hint && !*hint) {
@@ -4530,6 +4545,8 @@ static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings
 
 void reaPerformSemanticAnalysis(AST *root) {
     if (!root) return;
+    gLastNotInScopeLine = -1;
+    gLastNotInScopeIdent[0] = '\0';
     ensureReaSymbolTables();
     ensureExceptionGlobals(root);
     AST *rewrittenRoot = desugarNode(root, TYPE_VOID);
