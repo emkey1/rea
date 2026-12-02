@@ -3530,7 +3530,10 @@ static void reportUnknownField(int line, const char *field, const char *cls) {
     }
     if (!frontendIsAether())
         reportReaLineError(line, "Unknown field '%s' on class '%s'.", field ? field : "(null)", cls);
-    else if (names[0])
+    else if (cls && strncmp(cls, "__AetherTuple", 13) == 0) {
+        reportReaLineError(line, "Unknown field '%s' on a tuple.", field ? field : "(null)");
+        fprintf(stderr, "hint: a tuple's parts are `t.0` and `t.1`, or take them apart with `let (a, b) = f();`.\n");
+    } else if (names[0])
         reportReaLineError(line, "Unknown field '%s' on type '%s'. Its fields are: %s.",
                            field ? field : "(null)", cls, names);
     else
