@@ -3473,6 +3473,37 @@ static Symbol *lookupField(ClassInfo *ci, const char *name) {
     return NULL;
 }
 
+/* "Unknown field 'm' on class 'P'.", and for Aether, which has types and no
+ * classes, the fields there are. */
+static void reportUnknownField(int line, const char *field, const char *cls) {
+    char names[256];
+    size_t used = 0;
+    names[0] = '\0';
+    AST *type = frontendIsAether() && cls ? lookupType(cls) : NULL;
+    AST *rec = type;
+    while (rec && rec->type != AST_RECORD_TYPE && rec->right && rec->right != rec) rec = rec->right;
+    if (rec && rec->type == AST_RECORD_TYPE) {
+        for (int i = 0; i < rec->child_count && used < sizeof(names) - 1; i++) {
+            AST *f = rec->children[i];
+            if (!f || f->type != AST_VAR_DECL) continue;
+            for (int j = 0; j < f->child_count && used < sizeof(names) - 1; j++) {
+                AST *v = f->children[j];
+                const char *n = v && v->token ? v->token->value : NULL;
+                if (!n || strncmp(n, "__", 2) == 0) continue;
+                int w = snprintf(names + used, sizeof(names) - used, "%s%s", used ? ", " : "", n);
+                if (w > 0) used += (size_t)w;
+            }
+        }
+    }
+    if (!frontendIsAether())
+        reportReaLineError(line, "Unknown field '%s' on class '%s'.", field ? field : "(null)", cls);
+    else if (names[0])
+        reportReaLineError(line, "Unknown field '%s' on type '%s'. Its fields are: %s.",
+                           field ? field : "(null)", cls, names);
+    else
+        reportReaLineError(line, "Unknown field '%s' on type '%s'.", field ? field : "(null)", cls);
+}
+
 static Symbol *lookupConstMember(ClassInfo *ci, const char *name) {
     Symbol *sym = lookupField(ci, name);
     if (sym && sym->is_const) {
@@ -3719,10 +3750,7 @@ static const char *resolveExprClass(AST *expr, ClassInfo *currentClass) {
         const char *fname = expr->right && expr->right->token ? expr->right->token->value : NULL;
         Symbol *fs = lookupField(ci, fname);
         if (!fs) {
-            reportReaLineError(expr && expr->token ? expr->token->line : 0,
-                               "Unknown field '%s' on class '%s'.",
-                               fname ? fname : "(null)",
-                               base);
+            reportUnknownField(expr && expr->token ? expr->token->line : 0, fname, base);
             pascal_semantic_error_count++;
             return NULL;
         }
@@ -4161,10 +4189,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             if (ci) {
                 Symbol *fs = lookupField(ci, fname);
                 if (!fs) {
-                    reportReaLineError(node && node->token ? node->token->line : 0,
-                                       "Unknown field '%s' on class '%s'.",
-                                       fname ? fname : "(null)",
-                                       cls);
+                    reportUnknownField(node && node->token ? node->token->line : 0, fname, cls);
                     pascal_semantic_error_count++;
                 } else if (fs->is_const && fs->value) {
                     /* Replace field access with constant literal */
@@ -4539,7 +4564,25 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                         }
 
                         int requiredArgs = explicitParams - optionalCount;
-                        if (providedArgs < requiredArgs) {
+                        if (frontendIsAether() &&
+                            (providedArgs < requiredArgs || providedArgs > explicitParams)) {
+                            /* The names say which value is missing or extra. */
+                            char names[256];
+                            size_t used = 0;
+                            names[0] = '\0';
+                            for (int idx = 0; idx < totalParams && used < sizeof(names) - 1; idx++) {
+                                AST *paramDecl = getFunctionParam(decl, idx);
+                                AST *var = paramDecl && paramDecl->child_count > 0 ? paramDecl->children[0] : NULL;
+                                int w = snprintf(names + used, sizeof(names) - used, "%s%s", used ? ", " : "",
+                                                 var && var->token && var->token->value ? var->token->value : "?");
+                                if (w > 0) used += (size_t)w;
+                            }
+                            reportReaLineError(node->token->line,
+                                               "%s arguments for '%s': it takes %d (%s), and this call gives %d.",
+                                               providedArgs < requiredArgs ? "Not enough" : "Too many",
+                                               node->token->value, explicitParams, names, providedArgs);
+                            pascal_semantic_error_count++;
+                        } else if (providedArgs < requiredArgs) {
                             reportReaLineError(node->token->line,
                                                "Not enough arguments for '%s'.",
                                                node->token->value);
