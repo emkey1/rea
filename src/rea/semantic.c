@@ -274,6 +274,52 @@ static const ReaModuleInfo *findModuleWithPrivateFunction(const char *name) {
     return NULL;
 }
 
+static int declarationLine(AST *decl);
+
+/* The variable reference being reported, for a hint about its declaration. */
+static PSCAL_THREAD_LOCAL const AST *gNotInScopeUse = NULL;
+
+/* The first local `name` declared under `node`, spelled exactly so. Nested
+ * functions have their own locals. */
+static AST *findLocalNamed(AST *node, const char *name, const AST *root) {
+    if (!node) return NULL;
+    if (node != root && (node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL))
+        return NULL;
+    if (node->type == AST_VAR_DECL) {
+        for (int i = 0; i < node->child_count; i++) {
+            const AST *v = node->children[i];
+            if (v && v->type == AST_VARIABLE && v->token && v->token->value &&
+                strcmp(v->token->value, name) == 0)
+                return node;
+        }
+    }
+    AST *found = findLocalNamed(node->left, name, root);
+    if (!found) found = findLocalNamed(node->right, name, root);
+    if (!found) found = findLocalNamed(node->extra, name, root);
+    for (int i = 0; !found && i < node->child_count; i++)
+        found = findLocalNamed(node->children[i], name, root);
+    return found;
+}
+
+/* Says why a local of that name is out of reach: declared below the use, or in
+ * a block that has ended. False when the function has no such local. */
+static bool printLocalScopeHint(int useLine, const char *ident) {
+    if (!frontendIsAether() || !gNotInScopeUse || !ident) return false;
+    AST *fn = gNotInScopeUse->parent;
+    while (fn && fn->type != AST_FUNCTION_DECL && fn->type != AST_PROCEDURE_DECL) fn = fn->parent;
+    AST *decl = fn ? findLocalNamed(fn, ident, fn) : NULL;
+    int line = decl ? aetherMapRewrittenLineToSource(declarationLine(decl)) : 0;
+    int use = aetherMapRewrittenLineToSource(useLine);
+    if (line <= 0 || line == use) return false; /* a `let` that reads itself is neither */
+    if (line > use)
+        fprintf(stderr, "hint: '%s' is declared on line %d, after this use: move its `let` above "
+                        "this line.\n", ident, line);
+    else
+        fprintf(stderr, "hint: '%s' is declared on line %d, inside a block or loop that has ended: "
+                        "declare it before that block to use it here.\n", ident, line);
+    return true;
+}
+
 static void reportReaNotInScope(int line, const char *ident) {
     /* A qualified call on an unknown name (`Nowhere.f(1)`) visits its receiver
      * twice, and `i = i + 1` names `i` twice, so the same "identifier 'x' not in
@@ -295,7 +341,9 @@ static void reportReaNotInScope(int line, const char *ident) {
     reportReaLineError(line, "identifier '%s' not in scope.", ident);
     const ReaModuleInfo *owner =
         !hint && frontendIsAether() ? findModuleWithPrivateFunction(ident) : NULL;
-    if (hint) {
+    if (printLocalScopeHint(line, ident)) {
+        /* the local's own declaration says the most */
+    } else if (hint) {
         fprintf(stderr, "hint: %s\n", hint);
     } else if (owner) {
         /* The qualified call says "not exported"; the bare one had no hint (a
@@ -4014,7 +4062,9 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                        "ambiguous reference to '%s'.",
                                        ident);
                 } else {
+                    gNotInScopeUse = node;
                     reportReaNotInScope(node->token->line, ident);
+                    gNotInScopeUse = NULL;
                 }
                 pascal_semantic_error_count++;
             }
@@ -4066,7 +4116,9 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                                    "ambiguous reference to '%s'.",
                                                    ident);
                             } else {
-                                reportReaNotInScope(node->token->line, ident);
+                                gNotInScopeUse = node;
+                    reportReaNotInScope(node->token->line, ident);
+                    gNotInScopeUse = NULL;
                             }
                             pascal_semantic_error_count++;
                         }
