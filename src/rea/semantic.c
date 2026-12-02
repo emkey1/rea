@@ -1714,6 +1714,24 @@ static void convertFieldAccessToVariable(AST *node, const char *qualifiedName, V
     }
 }
 
+/* `K = 5;` on a const, here or in a module. */
+static void reportConstWrite(int line, const char *name, const char *module) {
+    pascal_semantic_error_count++;
+    if (!frontendIsAether()) {
+        fprintf(stderr, "L%d: cannot assign to constant '%s%s%s'.\n", line,
+                module ? module : "", module ? "." : "", name);
+        return;
+    }
+    reportReaLineError(line, "cannot assign to constant '%s%s%s'.",
+                       module ? module : "", module ? "." : "", name);
+    if (module) {
+        fprintf(stderr, "hint: copy it into a variable first, `let v = %s.%s;`, and change the copy.\n",
+                module, name);
+    } else {
+        fprintf(stderr, "hint: a `const` never changes: declare it with `let` if it must.\n");
+    }
+}
+
 static bool handleModuleFieldAccess(AST *node) {
     if (!node || node->type != AST_FIELD_ACCESS) return false;
     ReaModuleInfo *module = moduleFromExpression(node->left);
@@ -1728,6 +1746,13 @@ static bool handleModuleFieldAccess(AST *node) {
         return true;
     }
 
+    if (exp->kind == REA_MODULE_EXPORT_CONST && node->parent && node->parent->type == AST_ASSIGN &&
+        node->parent->left == node && frontendIsAether()) {
+        reportConstWrite(node->token ? node->token->line
+                                     : (node->right && node->right->token ? node->right->token->line : 0),
+                         exp->name ? exp->name : member, module->name ? module->name : "(unknown)");
+        return true;
+    }
     if (exp->kind == REA_MODULE_EXPORT_CONST || exp->kind == REA_MODULE_EXPORT_VAR) {
         char *qualified = makeQualifiedName(module->name, exp->name);
         VarType vt = (exp->kind == REA_MODULE_EXPORT_CONST && exp->decl) ? exp->decl->var_type : TYPE_UNKNOWN;
@@ -1739,11 +1764,18 @@ static bool handleModuleFieldAccess(AST *node) {
         convertFieldAccessToVariable(node, qualified, vt, typeNode);
         free(qualified);
     } else {
-        fprintf(stderr, "L%d: member '%s' is not a value exported from module '%s'.\n",
-                node->token ? node->token->line : 0,
-                member,
-                module->name ? module->name : "(unknown)");
+        const char *moduleName = module->name ? module->name : "(unknown)";
         pascal_semantic_error_count++;
+        if (frontendIsAether()) {
+            reportReaLineError(node->token ? node->token->line : 0,
+                               "member '%s' is not a value exported from module '%s'.", member, moduleName);
+            if (exp->kind == REA_MODULE_EXPORT_FUNCTION || exp->kind == REA_MODULE_EXPORT_PROCEDURE) {
+                fprintf(stderr, "hint: it is a function: call it, `%s.%s(...)`.\n", moduleName, member);
+            }
+        } else {
+            fprintf(stderr, "L%d: member '%s' is not a value exported from module '%s'.\n",
+                    node->token ? node->token->line : 0, member, moduleName);
+        }
     }
     return true;
 }
@@ -3823,9 +3855,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             const char *name = lhs->token->value;
             AST *decl = findStaticDeclarationInAST(name, lhs, gProgramRoot);
             if (decl && decl->type == AST_CONST_DECL) {
-                fprintf(stderr, "L%d: cannot assign to constant '%s'.\n",
-                        lhs->token->line, name);
-                pascal_semantic_error_count++;
+                reportConstWrite(lhs->token->line, name, NULL);
             }
         }
     }
