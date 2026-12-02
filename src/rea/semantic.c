@@ -231,6 +231,26 @@ static void reportReaLineError(int line, const char *fmt, ...) {
 static PSCAL_THREAD_LOCAL int gLastNotInScopeLine = -1;
 static PSCAL_THREAD_LOCAL char gLastNotInScopeIdent[128];
 
+/* Whether local `decl` comes after the statement `use` is in, in a block around
+ * it. An ancestor without a token has no line, so the lookup took any `let` of
+ * the function: `b = b + [i];` in a loop above `let b` compiled, and stopped at
+ * run time with "Undefined global variable 'b'" (2026-12-02). Globals are out:
+ * a function may read one declared below it. */
+static bool isLocalDeclaredAfterUse(const AST *decl, const AST *use) {
+    const AST *child = use;
+    for (const AST *scope = use ? use->parent : NULL; scope; child = scope, scope = scope->parent) {
+        if (child->type == AST_FUNCTION_DECL || child->type == AST_PROCEDURE_DECL) return false;
+        if (scope->type != AST_COMPOUND) continue;
+        int at = -1, declAt = -1;
+        for (int i = 0; i < scope->child_count; i++) {
+            if (scope->children[i] == child) at = i;
+            if (scope->children[i] == decl) declAt = i;
+        }
+        if (declAt >= 0) return at >= 0 && declAt > at;
+    }
+    return false;
+}
+
 static AST *getDeclsCompound(AST *node);
 static ReaModuleExport *findModuleExport(const ReaModuleInfo *module, const char *name);
 
@@ -3801,18 +3821,21 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
          */
         const char *ident = node->token->value;
         AST *decl = findStaticDeclarationInAST(ident, node, gProgramRoot);
-        if (decl && isSelfInitializingDeclarationUse(decl, node)) {
+        if (decl && (isSelfInitializingDeclarationUse(decl, node) ||
+                     (frontendIsAether() && isLocalDeclaredAfterUse(decl, node)))) {
             decl = NULL;
         }
         if (!decl && node->parent) {
             decl = findStaticDeclarationInAST(ident, node->parent, gProgramRoot);
-            if (decl && isSelfInitializingDeclarationUse(decl, node)) {
+            if (decl && (isSelfInitializingDeclarationUse(decl, node) ||
+                     (frontendIsAether() && isLocalDeclaredAfterUse(decl, node)))) {
                 decl = NULL;
             }
         }
         if (!decl && node->parent && node->parent->parent) {
             decl = findStaticDeclarationInAST(ident, node->parent->parent, gProgramRoot);
-            if (decl && isSelfInitializingDeclarationUse(decl, node)) {
+            if (decl && (isSelfInitializingDeclarationUse(decl, node) ||
+                     (frontendIsAether() && isLocalDeclaredAfterUse(decl, node)))) {
                 decl = NULL;
             }
         }
@@ -3836,6 +3859,9 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             while (!decl && ancestor) {
                 decl = findStaticDeclarationInAST(ident, ancestor, gProgramRoot);
                 if (decl && isSelfInitializingDeclarationUse(decl, node)) {
+                    decl = NULL;
+                }
+                if (decl && frontendIsAether() && isLocalDeclaredAfterUse(decl, node)) {
                     decl = NULL;
                 }
                 ancestor = ancestor->parent;
