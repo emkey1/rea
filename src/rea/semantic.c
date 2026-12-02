@@ -1249,6 +1249,39 @@ static ReaModuleExport *findModuleExport(const ReaModuleInfo *module, const char
     return NULL;
 }
 
+/* `Mod.member` names nothing the module exports. Under Aether: file, line and a
+ * code (SCOPE-001, through the front end's message table) and the names it
+ * does export; the bare "L3: ..." line had none (a model tester, 2026-12-02).
+ * A module still loading is part of a `use` cycle, which was reported already
+ * as such: its exports are not registered yet, so "not exported" would be
+ * false, and nothing more is printed. */
+static void reportNotExported(int line, const ReaModuleInfo *module, const char *member) {
+    pascal_semantic_error_count++;
+    if (module && module->in_progress) return;
+    const char *modName = module && module->name ? module->name : "(unknown)";
+    if (!frontendIsAether()) {
+        fprintf(stderr, "L%d: '%s' is not exported from module '%s'.\n", line, member, modName);
+        return;
+    }
+    reportReaLineError(line, "'%s' is not exported from module '%s'.", member, modName);
+    if (module && module->export_count > 0) {
+        char names[256];
+        size_t used = 0;
+        names[0] = '\0';
+        int shown = 0;
+        for (int i = 0; i < module->export_count && shown < 8; i++) {
+            const char *n = module->exports[i].name;
+            if (!n) continue;
+            int w = snprintf(names + used, sizeof(names) - used, "%s%s", shown ? ", " : "", n);
+            if (w < 0 || (size_t)w >= sizeof(names) - used) break;
+            used += (size_t)w;
+            shown++;
+        }
+        fprintf(stderr, "hint: module '%s' exports %s%s; names must match exactly.\n", modName,
+                names, module->export_count > shown ? ", ..." : "");
+    }
+}
+
 static AST *findGlobalFunctionDecl(const char *name) {
     if (!gProgramRoot || !name) return NULL;
     AST *decls = getDeclsCompound(gProgramRoot);
@@ -1590,11 +1623,9 @@ static bool handleModuleFieldAccess(AST *node) {
     if (!member) return false;
     ReaModuleExport *exp = findModuleExport(module, member);
     if (!exp) {
-        fprintf(stderr, "L%d: '%s' is not exported from module '%s'.\n",
-                node->token ? node->token->line : (node->right && node->right->token ? node->right->token->line : 0),
-                member,
-                module->name ? module->name : "(unknown)");
-        pascal_semantic_error_count++;
+        reportNotExported(node->token ? node->token->line
+                                      : (node->right && node->right->token ? node->right->token->line : 0),
+                          module, member);
         return true;
     }
 
@@ -1642,11 +1673,7 @@ static bool handleModuleCall(AST *node) {
     if (!member) return false;
     ReaModuleExport *exp = findModuleExport(module, member);
     if (!exp || (exp->kind != REA_MODULE_EXPORT_FUNCTION && exp->kind != REA_MODULE_EXPORT_PROCEDURE)) {
-        fprintf(stderr, "L%d: '%s' is not exported from module '%s'.\n",
-                node->token ? node->token->line : 0,
-                member,
-                module->name ? module->name : "(unknown)");
-        pascal_semantic_error_count++;
+        reportNotExported(node->token ? node->token->line : 0, module, member);
         return true;
     }
 
