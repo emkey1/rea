@@ -3752,6 +3752,17 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     return;
                 }
             }
+            /* The receiver's type is not known yet: under Aether a function may
+             * read a global declared below it (`fn get() -> Int { ret one.v; }`
+             * above `let one: R = ...;`), whose symbol this pass has not reached.
+             * The field name is not a variable, so it was reported as
+             * "identifier 'v' not in scope" (a model tester's battery,
+             * 2026-12-02). Leave it to the compiler, which knows the global's
+             * type; an unknown receiver gets its own error from the left child. */
+            if (!clsName && frontendIsAether()) {
+                if (pushedGenericFrame) popGenericFrame();
+                return;
+            }
         }
         /* Preserve explicit syntax while still annotating variables with their
          * declared types so later analyses (e.g. array element access) can
