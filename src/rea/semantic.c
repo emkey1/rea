@@ -231,6 +231,29 @@ static void reportReaLineError(int line, const char *fmt, ...) {
 static PSCAL_THREAD_LOCAL int gLastNotInScopeLine = -1;
 static PSCAL_THREAD_LOCAL char gLastNotInScopeIdent[128];
 
+static AST *getDeclsCompound(AST *node);
+static ReaModuleExport *findModuleExport(const ReaModuleInfo *module, const char *name);
+
+/* A loaded module that declares function `name` without exporting it, or NULL.
+ * The declaration may already carry its qualified name (`Sales.helper`). */
+static const ReaModuleInfo *findModuleWithPrivateFunction(const char *name) {
+    if (!name) return NULL;
+    for (int i = 0; i < gLoadedModuleCount; i++) {
+        const ReaModuleInfo *module = gLoadedModules[i];
+        if (!module || module->in_progress || !module->module_node || !module->name) continue;
+        if (findModuleExport(module, name)) continue;
+        AST *decls = getDeclsCompound(module->module_node);
+        for (int j = 0; decls && j < decls->child_count; j++) {
+            const AST *decl = decls->children[j];
+            if (!decl || !decl->token || !decl->token->value) continue;
+            if (decl->type != AST_FUNCTION_DECL && decl->type != AST_PROCEDURE_DECL) continue;
+            const char *dot = strrchr(decl->token->value, '.');
+            if (strcmp(dot ? dot + 1 : decl->token->value, name) == 0) return module;
+        }
+    }
+    return NULL;
+}
+
 static void reportReaNotInScope(int line, const char *ident) {
     /* A qualified call on an unknown name (`Nowhere.f(1)`) visits its receiver
      * twice, and `i = i + 1` names `i` twice, so the same "identifier 'x' not in
@@ -250,8 +273,16 @@ static void reportReaNotInScope(int line, const char *ident) {
         return;
     }
     reportReaLineError(line, "identifier '%s' not in scope.", ident);
+    const ReaModuleInfo *owner =
+        !hint && frontendIsAether() ? findModuleWithPrivateFunction(ident) : NULL;
     if (hint) {
         fprintf(stderr, "hint: %s\n", hint);
+    } else if (owner) {
+        /* The qualified call says "not exported"; the bare one had no hint (a
+         * model tester, 2026-12-02). */
+        fprintf(stderr, "hint: module '%s' has a function '%s' but does not export it: write "
+                        "`export fn %s(...)` in the module, or call one of its exports.\n",
+                owner->name, ident, ident);
     } else if (frontendIsAether() && gMissingImportCount > 0) {
         /* A name from a module whose `use` was not found: the bare "not in
          * scope" hid that the import itself had failed (D82). */
