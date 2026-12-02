@@ -3507,6 +3507,7 @@ static Symbol *lookupField(ClassInfo *ci, const char *name) {
 
 /* "Unknown field 'm' on class 'P'.", and for Aether, which has types and no
  * classes, the fields there are. */
+static Symbol *lookupMethod(ClassInfo *ci, const char *name);
 static void reportUnknownField(int line, const char *field, const char *cls) {
     char names[256];
     size_t used = 0;
@@ -3534,6 +3535,8 @@ static void reportUnknownField(int line, const char *field, const char *cls) {
                            field ? field : "(null)", cls, names);
     else
         reportReaLineError(line, "Unknown field '%s' on type '%s'.", field ? field : "(null)", cls);
+    if (frontendIsAether() && field && cls && lookupMethod(lookupClass(cls), field))
+        fprintf(stderr, "hint: '%s' is a method: call it, `x.%s(...)`.\n", field, field);
 }
 
 static Symbol *lookupConstMember(ClassInfo *ci, const char *name) {
