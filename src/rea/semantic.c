@@ -1417,6 +1417,8 @@ static AST *findGlobalFunctionDecl(const char *name) {
 
 static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings);
 static ReaModuleInfo *loadModuleRecursive(const char *path);
+static AST *findFunctionInSubtree(AST *node, const char *name);
+static AST *ownModuleFunction(const ReaModuleInfo *module, const char *name);
 static void registerModuleExports(ReaModuleInfo *module);
 static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings);
 
@@ -1488,6 +1490,80 @@ static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
             }
         }
     }
+}
+
+/* The program that is being compiled, not a module of it. */
+static AST *gMainProgramRoot = NULL;
+
+static AST *topLevelFunction(AST *decls, const char *name) {
+    if (!decls || !name) return NULL;
+    for (int i = 0; i < decls->child_count; i++) {
+        AST *child = decls->children[i];
+        if (child && (child->type == AST_FUNCTION_DECL || child->type == AST_PROCEDURE_DECL) &&
+            child->token && child->token->value && strcasecmp(child->token->value, name) == 0) {
+            return child;
+        }
+    }
+    return NULL;
+}
+
+static AST *ownModuleFunction(const ReaModuleInfo *module, const char *name) {
+    return module ? topLevelFunction(getDeclsCompound(module->module_node), name) : NULL;
+}
+
+/* Inside a module a bare call was looked up among the functions of the main
+ * program first, so `fn help` in both was "Function 'help' expects 0 arguments,
+ * got 1", or a type error of the module's own call. Where both declare the
+ * name, the module's calls of it get the module's name (`m.help`), as a call of
+ * an imported function does. A nested function of the name keeps the call. */
+static bool findNestedFunctionAround(AST *node, const char *name) {
+    for (AST *up = node->parent; up; up = up->parent) {
+        if (up->type != AST_FUNCTION_DECL && up->type != AST_PROCEDURE_DECL) continue;
+        AST *body = up->type == AST_FUNCTION_DECL ? up->extra : up->right;
+        AST *found = findFunctionInSubtree(body, name);
+        if (found && found != up) return true;
+    }
+    return false;
+}
+
+static void qualifyOwnCalls(AST *node, AST *moduleDecls, const char *moduleName) {
+    if (!node) return;
+    if (node->type == AST_PROCEDURE_CALL && !node->left && node->token && node->token->value &&
+        !strchr(node->token->value, '.') &&
+        topLevelFunction(moduleDecls, node->token->value) &&
+        topLevelFunction(getDeclsCompound(gMainProgramRoot), node->token->value) &&
+        !findNestedFunctionAround(node, node->token->value)) {
+        char *qualified = makeQualifiedName(moduleName, node->token->value);
+        if (qualified) {
+            free(node->token->value);
+            node->token->value = qualified;
+            node->token->length = strlen(qualified);
+        }
+    }
+    AST *first = node->child_count > 0 ? node->children[0] : NULL;
+    if (node->left && node->left != first) qualifyOwnCalls(node->left, moduleDecls, moduleName);
+    if (node->right) qualifyOwnCalls(node->right, moduleDecls, moduleName);
+    if (node->extra) qualifyOwnCalls(node->extra, moduleDecls, moduleName);
+    for (int i = 0; i < node->child_count; i++) {
+        qualifyOwnCalls(node->children[i], moduleDecls, moduleName);
+    }
+}
+
+/* Modules are compiled in the order of gLoadedModules, and a module enters it
+ * before the modules that it uses. A call that stands alone of a method of a
+ * module not compiled yet (`lg.say(k);` in a module `bank` that uses `ledger`)
+ * was compiled as a call of a value and stopped the program. A module whose
+ * imports are done goes last, so that every module stands after those it uses. */
+static void moveModuleInfoLast(ReaModuleInfo *info) {
+    int at = -1;
+    for (int i = 0; i < gLoadedModuleCount; i++) {
+        if (gLoadedModules[i] == info) at = i;
+    }
+    if (at < 0) return;
+    for (int i = at; i + 1 < gLoadedModuleCount; i++) {
+        gLoadedModules[i] = gLoadedModules[i + 1];
+    }
+    gLoadedModules[gLoadedModuleCount - 1] = info;
 }
 
 static ReaModuleInfo *loadModuleRecursive(const char *path) {
@@ -1595,6 +1671,7 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
     collectModuleExports(info);
 
     registerModuleInternalProcedures(info);
+    if (frontendIsAether()) qualifyOwnCalls(decls, decls, info->name);
 
     /* Self-binding: a module's own body may call one of its exports through
      * its own qualified name (e.g. `Util.helperOne(x)` from inside `mod Util`),
@@ -1616,6 +1693,7 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
     info->in_progress = false;
 
     registerModuleExports(info);
+    if (frontendIsAether()) moveModuleInfoLast(info);
 
     freeBindingList(&moduleBindings);
     free(source);
@@ -1803,6 +1881,16 @@ static bool handleModuleCall(AST *node) {
     }
     if (!member) return false;
     ReaModuleExport *exp = findModuleExport(module, member);
+    /* A module may name its own private function in full; it was refused with no
+     * message, as the exports of a module still loading are not listed. */
+    ReaModuleExport own = {0};
+    AST *ownDecl = !exp && frontendIsAether() && module->in_progress ? ownModuleFunction(module, member) : NULL;
+    if (ownDecl) {
+        own.name = ownDecl->token->value;
+        own.kind = ownDecl->type == AST_FUNCTION_DECL ? REA_MODULE_EXPORT_FUNCTION : REA_MODULE_EXPORT_PROCEDURE;
+        own.decl = ownDecl;
+        exp = &own;
+    }
     if (!exp || (exp->kind != REA_MODULE_EXPORT_FUNCTION && exp->kind != REA_MODULE_EXPORT_PROCEDURE)) {
         reportNotExported(node->token ? node->token->line : 0, module, member);
         return true;
@@ -4089,6 +4177,13 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                 ReaModuleExport *firstExport = NULL;
                 int matches = countAccessibleExports(ident, gActiveBindings, &firstModule, &firstExport);
                 if (matches == 1 && firstModule && firstExport) {
+                    if (frontendIsAether() && firstExport->kind == REA_MODULE_EXPORT_CONST && node->parent &&
+                        node->parent->type == AST_ASSIGN && node->parent->left == node) {
+                        reportConstWrite(node->token->line, firstExport->name ? firstExport->name : ident,
+                                         firstModule->name ? firstModule->name : "(unknown)");
+                        if (pushedGenericFrame) popGenericFrame();
+                        return;
+                    }
                     if (firstExport->kind == REA_MODULE_EXPORT_CONST || firstExport->kind == REA_MODULE_EXPORT_VAR) {
                         char *qualified = makeQualifiedName(firstModule->name, firstExport->name);
                         if (node->token && node->token->value) {
@@ -4323,7 +4418,23 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     ReaModuleBinding *binding = findActiveBinding(prefix);
                     if (binding && binding->module) {
                         ReaModuleExport *exp = findModuleExport(binding->module, member);
-                        if (!exp) {
+                        /* The module's own call of a function it keeps to itself, named by
+                         * qualifyOwnCalls(). */
+                        AST *own = !exp && frontendIsAether() && binding->module->in_progress
+                                       ? ownModuleFunction(binding->module, member) : NULL;
+                        if (own) {
+                            if (node->type_def) {
+                                freeAST(node->type_def);
+                                node->type_def = NULL;
+                            }
+                            if (own->type == AST_FUNCTION_DECL) {
+                                node->var_type = own->var_type;
+                                node->type_def = own->right ? copyAST(own->right) : NULL;
+                            } else {
+                                node->var_type = TYPE_VOID;
+                            }
+                            qualifiedModuleCallResolved = true;
+                        } else if (!exp) {
                             reportReaLineError(node->token->line,
                                                "'%s' is not exported from module '%s'.",
                                                member,
@@ -4585,6 +4696,25 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                         implicitCount = 1;
                     }
 
+                    /* A method, with its record as the first value: the compiler counted the
+                     * record too and gave no code ("'acc.add' expects 2 argument(s) but 1 were
+                     * provided."). A method of this file has its own check before. Not a method with a
+                     * result: a wrong call of one stops only when it is reached, so it may run. */
+                    if (frontendIsAether() && implicitCount == 1 && node->left && node->child_count > 0 &&
+                        (decl->type == AST_PROCEDURE_DECL || decl->var_type == TYPE_VOID) &&
+                        node->children[0] == node->left && node->child_count != totalParams) {
+                        AST *last = getFunctionParam(decl, totalParams - 1);
+                        const char *method = strrchr(node->token->value, '.');
+                        if (!(last && last->left)) {
+                            reportReaLineError(node->token->line,
+                                               "%s arguments for '%s': it takes %d, and this call gives %d.",
+                                               node->child_count < totalParams ? "Not enough" : "Too many",
+                                               method ? method + 1 : node->token->value, totalParams - 1,
+                                               node->child_count - 1);
+                            pascal_semantic_error_count++;
+                        }
+                    }
+
                     if (implicitCount == 0) {
                         int explicitParams = totalParams;
                         int providedArgs = node->child_count;
@@ -4780,6 +4910,7 @@ void reaPerformSemanticAnalysis(AST *root) {
         root = rewrittenRoot;
     }
     flattenDeclarationCompounds(root);
+    gMainProgramRoot = root;
     ReaModuleBindingList mainBindings = {0};
     AST *decls = getDeclsCompound(root);
     AST *stmts = NULL;
