@@ -1692,7 +1692,13 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
      * unresolved "identifier not in scope" for the receiver itself. */
     addBinding(&moduleBindings, info->name, info, 0, false);
 
+    /* An error in the module's body named the main program's file, with the
+     * module's line ("program.aether:3" for m.aether:3). */
+    const char *importerReportPath = frontendIsAether() ? reaFrontendSwapReportPath(info->path) : NULL;
+    if (frontendIsAether()) gImportingModulePath = info->path;
     analyzeProgramWithBindings(ast, &moduleBindings);
+    gImportingModulePath = importingModulePath;
+    if (frontendIsAether()) reaFrontendSwapReportPath(importerReportPath);
     if (pushed_dir) {
         popModuleDir();
     }
