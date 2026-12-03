@@ -1605,10 +1605,14 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
     int was_parsing_library = reaFrontendIsParsingLibraryFile();
     reaFrontendSetParsingLibraryFile(1);
     const char *previousReportPath = reaFrontendSwapReportPath(resolved);
+    char *previousConstants = frontendIsAether() ? reaDupString(compilerGetConstantScope()) : NULL;
+    if (frontendIsAether()) compilerSetConstantScope(resolved);
     AST *ast = reaFrontendParseSource(source);
     reaFrontendSwapReportPath(previousReportPath);
     reaFrontendSetParsingLibraryFile(was_parsing_library);
     if (!ast) {
+        if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+        free(previousConstants);
         gModuleLoadBroken = true;
         free(source);
         free(resolved);
@@ -1617,6 +1621,8 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
 
     if (!verifyASTLinks(ast, NULL)) {
         fprintf(stderr, "AST verification failed while parsing module '%s'.\n", resolved);
+        if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+        free(previousConstants);
         pascal_semantic_error_count++;
         gModuleLoadBroken = true;
         freeAST(ast);
@@ -1635,6 +1641,8 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
         } else {
             fprintf(stderr, "Module file '%s' does not contain a module declaration.\n", resolved);
         }
+        if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+        free(previousConstants);
         pascal_semantic_error_count++;
         gModuleLoadBroken = true;
         freeAST(ast);
@@ -1694,6 +1702,8 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
 
     registerModuleExports(info);
     if (frontendIsAether()) moveModuleInfoLast(info);
+    if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+    free(previousConstants);
 
     freeBindingList(&moduleBindings);
     free(source);

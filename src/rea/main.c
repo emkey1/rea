@@ -1320,6 +1320,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         for (int i = 0; i < moduleCount && compilation_ok; i++) {
             AST *moduleAST = reaFrontendGetModuleAST(i);
             if (!moduleAST) continue;
+            if (frontendIsAether()) compilerSetConstantScope(reaFrontendGetModulePath(i));
             annotateTypes(moduleAST, NULL, moduleAST);
             if (!compileModuleAST(moduleAST, &chunk)) {
                 compilation_ok = false;
@@ -1329,6 +1330,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                             : reaFrontendGetModulePath(i));
             }
         }
+        if (frontendIsAether()) compilerSetConstantScope(NULL);
 
         // Annotate types for the entire program prior to compilation so that
         // qualified method calls can be resolved to their class-mangled routines.
