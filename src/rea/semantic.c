@@ -4548,7 +4548,10 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                 }
             }
         }
-        if (!callDecl && !node->left && node->token && node->token->value && node->i_val == 0) {
+        /* Rea's old `Class_method(obj)`. Aether never had it: there `shelf_size` beside
+         * a type `Shelf` is an ordinary name, and it may be another file's. */
+        if (!callDecl && !node->left && node->token && node->token->value && node->i_val == 0 &&
+            !frontendIsAether()) {
             const char *us = strchr(node->token->value, '_');
             if (us) {
                 size_t cls_len = (size_t)(us - node->token->value);
