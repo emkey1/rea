@@ -1471,10 +1471,17 @@ static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
             ReaModuleInfo *mod = loadModuleRecursive(path);
             if (!mod) {
                 if (frontendIsAether()) {
+                    /* `use "fmt"`: another language's library. The warning
+                     * listed where it looked, and every unknown name after it
+                     * was asked whether it came from 'fmt', the loop's `i`
+                     * included (a model tester's Go series, 2026-12-04). */
+                    const char *foreign = gModuleLoadBroken ? NULL : reaFrontendForeignLibraryHint(path);
                     /* Reported by default since D82: shown only under
                      * --verbose-compat, the failed import was invisible, and
                      * its calls failed with a bare SCOPE-001. */
-                    if (gModuleLoadBroken) {
+                    if (foreign) {
+                        reportReaLineWarning(line, "module '%s' not found: %s", path, foreign);
+                    } else if (gModuleLoadBroken) {
                         reportReaLineWarning(line,
                                              "module '%s' was found but did not compile, so its names "
                                              "are not defined: fix the errors reported for its file above.",
@@ -1491,7 +1498,7 @@ static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
                                              "its names are not defined.",
                                              path, path, path);
                     }
-                    if (gMissingImportCount < REA_MAX_MISSING_IMPORTS) {
+                    if (!foreign && gMissingImportCount < REA_MAX_MISSING_IMPORTS) {
                         gMissingImportBroken[gMissingImportCount] = gModuleLoadBroken;
                         gMissingImports[gMissingImportCount++] = reaDupString(path);
                     }
@@ -3670,10 +3677,15 @@ static void reportUnknownField(int line, const char *field, const char *cls) {
     else if (cls && strncmp(cls, "__AetherTuple", 13) == 0) {
         reportReaLineError(line, "Unknown field '%s' on a tuple.", field ? field : "(null)");
         fprintf(stderr, "hint: a tuple's parts are `t.0` and `t.1`, or take them apart with `let (a, b) = f();`.\n");
-    } else if (names[0])
+    } else if (names[0]) {
         reportReaLineError(line, "Unknown field '%s' on type '%s'. Its fields are: %s.",
                            field ? field : "(null)", cls, names);
-    else
+        /* `type Player { string: name; int: score }`: "Its fields are: string,
+         * int." sent a model's reads to `best.int` before the declaration's own
+         * messages were read (a model tester's round 481). */
+        const char *fieldHint = reaFrontendUnknownFieldHint(cls, field);
+        if (fieldHint) fprintf(stderr, "hint: %s\n", fieldHint);
+    } else
         reportReaLineError(line, "Unknown field '%s' on type '%s'.", field ? field : "(null)", cls);
     if (frontendIsAether() && field && cls && lookupMethod(lookupClass(cls), field))
         fprintf(stderr, "hint: '%s' is a method: call it, `x.%s(...)`.\n", field, field);

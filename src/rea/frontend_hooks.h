@@ -49,6 +49,12 @@ typedef struct ReaFrontendHooks {
      * that module, so a syntax error in it names the module's file, not the
      * file that imported it. */
     const char *(*swapReportPath)(const char *path);
+    /* Why a `use` that was not found names another language's library
+     * (`use "fmt"`), or NULL. The engine says so in its warning and leaves
+     * that name off the "if 'x' comes from module ..." hints. */
+    const char *(*foreignLibraryHint)(const char *path);
+    /* A repair hint for a field the record does not declare, or NULL. */
+    const char *(*unknownFieldHint)(const char *record, const char *field);
 } ReaFrontendHooks;
 
 /* Install the active front end's hooks. Passing NULL clears them. */
@@ -75,6 +81,9 @@ int reaFrontendGetVerboseCompatibilityDiagnostics(void);
 const char *reaFrontendUnknownIdentifierHint(const char *ident);
 /* NULL, and no effect, when the front end has no report path. */
 const char *reaFrontendSwapReportPath(const char *path);
+/* NULL when the front end has no such hint. */
+const char *reaFrontendForeignLibraryHint(const char *path);
+const char *reaFrontendUnknownFieldHint(const char *record, const char *field);
 
 /* Transient parse-time state (not a hook override): true for the duration of
  * a reaFrontendParseSource() call made on behalf of loadModuleRecursive()

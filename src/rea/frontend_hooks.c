@@ -116,6 +116,17 @@ const char *reaFrontendSwapReportPath(const char *path) {
     return g_rea_frontend_hooks.swapReportPath ? g_rea_frontend_hooks.swapReportPath(path) : NULL;
 }
 
+const char *reaFrontendForeignLibraryHint(const char *path) {
+    return g_rea_frontend_hooks.foreignLibraryHint && path ? g_rea_frontend_hooks.foreignLibraryHint(path)
+                                                           : NULL;
+}
+
+const char *reaFrontendUnknownFieldHint(const char *record, const char *field) {
+    return g_rea_frontend_hooks.unknownFieldHint && record && field
+               ? g_rea_frontend_hooks.unknownFieldHint(record, field)
+               : NULL;
+}
+
 static PSCAL_THREAD_LOCAL int g_rea_parsing_library_file = 0;
 
 void reaFrontendSetParsingLibraryFile(int isLibraryFile) {
