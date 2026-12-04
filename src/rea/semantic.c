@@ -229,7 +229,8 @@ static void reportReaLineError(int line, const char *fmt, ...) {
  * this name with a better diagnostic: print nothing (the caller still counts
  * the error, so the compile fails). */
 static PSCAL_THREAD_LOCAL int gLastNotInScopeLine = -1;
-static PSCAL_THREAD_LOCAL char gLastNotInScopeIdent[128];
+static PSCAL_THREAD_LOCAL char gLastNotInScopeIdent[16][128];
+static PSCAL_THREAD_LOCAL int gLastNotInScopeCount = 0;
 
 /* Whether local `decl` comes after the statement `use` is in, in a block around
  * it. An ancestor without a token has no line, so the lookup took any `let` of
@@ -326,12 +327,21 @@ static void reportReaNotInScope(int line, const char *ident) {
      * scope." was printed twice for one line: two records under
      * --diagnostics-json (a model tester, 2026-12-01). One per name and line;
      * the caller still counts each. */
-    if (ident && line == gLastNotInScopeLine &&
-        strncmp(gLastNotInScopeIdent, ident, sizeof(gLastNotInScopeIdent)) == 0) {
-        return;
+    /* Every name once per line, also when another name came between: a record
+     * literal of a type from a module that did not compile named `stops`,
+     * `named` and `stops` again (a model tester, 2026-12-04). */
+    if (line != gLastNotInScopeLine) {
+        gLastNotInScopeLine = line;
+        gLastNotInScopeCount = 0;
     }
-    gLastNotInScopeLine = line;
-    snprintf(gLastNotInScopeIdent, sizeof(gLastNotInScopeIdent), "%s", ident ? ident : "");
+    for (int i = 0; ident && i < gLastNotInScopeCount; i++) {
+        if (strncmp(gLastNotInScopeIdent[i], ident, sizeof(gLastNotInScopeIdent[i])) == 0) return;
+    }
+    if (gLastNotInScopeCount < 16) {
+        snprintf(gLastNotInScopeIdent[gLastNotInScopeCount], sizeof(gLastNotInScopeIdent[0]), "%s",
+                 ident ? ident : "");
+        gLastNotInScopeCount++;
+    }
 
     const char *hint = reaFrontendUnknownIdentifierHint(ident);
 
@@ -4938,7 +4948,7 @@ static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings
 void reaPerformSemanticAnalysis(AST *root) {
     if (!root) return;
     gLastNotInScopeLine = -1;
-    gLastNotInScopeIdent[0] = '\0';
+    gLastNotInScopeCount = 0;
     ensureReaSymbolTables();
     ensureExceptionGlobals(root);
     AST *rewrittenRoot = desugarNode(root, TYPE_VOID);
