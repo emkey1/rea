@@ -1348,6 +1348,29 @@ static ReaModuleExport *findModuleExport(const ReaModuleInfo *module, const char
     return NULL;
 }
 
+/* A bare name that two or more imported modules export: under Aether with a
+ * hint that writes it out with each module's name. */
+static void reportAmbiguousExport(int line, const char *name) {
+    reportReaLineError(line, "ambiguous reference to '%s'.", name);
+    if (!frontendIsAether() || !gActiveBindings) return;
+    char ways[320];
+    size_t used = 0;
+    int shown = 0;
+    ways[0] = '\0';
+    for (int i = 0; i < gActiveBindings->count; i++) {
+        const ReaModuleInfo *module = gActiveBindings->items[i].module;
+        if (!gActiveBindings->items[i].allow_unqualified_exports || !module || !module->name) continue;
+        bool before = false;
+        for (int k = 0; k < i && !before; k++) before = gActiveBindings->items[k].module == module;
+        if (before || !findModuleExport(module, name)) continue;
+        int w = snprintf(ways + used, sizeof(ways) - used, "%s`%s.%s`", shown ? " or " : "", module->name, name);
+        if (w < 0 || (size_t)w >= sizeof(ways) - used) break;
+        used += (size_t)w;
+        shown++;
+    }
+    if (shown > 1) fprintf(stderr, "hint: more than one module exports it: write %s.\n", ways);
+}
+
 /* `Mod.member` names nothing the module exports. Under Aether: file, line and a
  * code (SCOPE-001, through the front end's message table) and the names it
  * does export; the bare "L3: ..." line had none (a model tester, 2026-12-02).
@@ -4233,9 +4256,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                        "identifier '%s' is not a value export.",
                                        ident);
                 } else if (matches > 1) {
-                    reportReaLineError(node->token->line,
-                                       "ambiguous reference to '%s'.",
-                                       ident);
+                    reportAmbiguousExport(node->token->line, ident);
                 } else {
                     gNotInScopeUse = node;
                     reportReaNotInScope(node->token->line, ident);
@@ -4287,9 +4308,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                 }
                                 decl = NULL;
                             } else if (matches > 1) {
-                                reportReaLineError(node->token->line,
-                                                   "ambiguous reference to '%s'.",
-                                                   ident);
+                                reportAmbiguousExport(node->token->line, ident);
                             } else {
                                 gNotInScopeUse = node;
                     reportReaNotInScope(node->token->line, ident);
@@ -4556,9 +4575,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             ReaModuleExport *firstExport = NULL;
             int matches = countAccessibleExports(node->token->value, gActiveBindings, &firstModule, &firstExport);
             if (matches > 1) {
-                reportReaLineError(node->token->line,
-                                   "ambiguous reference to '%s'.",
-                                   node->token->value);
+                reportAmbiguousExport(node->token->line, node->token->value);
                 pascal_semantic_error_count++;
             } else if (matches == 1 && firstModule && firstExport) {
                 if (firstExport->kind == REA_MODULE_EXPORT_FUNCTION ||
