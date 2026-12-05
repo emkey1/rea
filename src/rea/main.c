@@ -120,6 +120,8 @@ static const char *REA_USAGE =
     "     --verbose              Print compilation/cache status messages.\n"
 #if PSCAL_FRONTEND_KIND == FRONTEND_KIND_AETHER
     "     --verbose-compat       Print Aether compatibility warnings such as ignored missing imports.\n"
+    "     --check-cost           Time each call of a fn with an @cost budget in ms or s; warn at exit\n"
+    "                            on stderr for each budget a call ran over (implies --no-cache).\n"
 #endif
     "     --strict               Enable strict parser checks for top-level structure.\n"
     "     --diagnostics-json     Emit compiler diagnostics as JSON on failure.\n"
@@ -1086,6 +1088,13 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         } else if (strcmp(argv[argi], "--verbose-compat") == 0 ||
                    strcmp(argv[argi], "--verbose-errors") == 0) {
             verbose_compat = 1;
+#if PSCAL_FRONTEND_KIND == FRONTEND_KIND_AETHER
+        } else if (strcmp(argv[argi], "--check-cost") == 0) {
+            /* D118: the front end instruments @cost functions; the bytecode
+             * differs, so never read or write the cache. */
+            pscalSetCheckCost(true);
+            no_cache = 1;
+#endif
         } else if (strcmp(argv[argi], "--strict") == 0) {
             strict_mode = 1;
         } else if (strcmp(argv[argi], "--diagnostics-json") == 0) {
