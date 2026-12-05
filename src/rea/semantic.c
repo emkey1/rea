@@ -306,6 +306,14 @@ static AST *findLocalNamed(AST *node, const char *name, const AST *root) {
  * a block that has ended. False when the function has no such local. */
 static bool printLocalScopeHint(int useLine, const char *ident) {
     if (!frontendIsAether() || !gNotInScopeUse || !ident) return false;
+    /* `line = w + ": " + ...` with no `let`, after a loop over `line` has
+     * ended: "declare it before that block" sent the model to the other
+     * loop. A plain `=` is a new name, and the front end's hint writes its
+     * `let` (a model tester's round 550). */
+    const AST *asg = gNotInScopeUse->parent;
+    if (asg && asg->type == AST_ASSIGN && asg->left == gNotInScopeUse && asg->token &&
+        asg->token->type == TOKEN_ASSIGN)
+        return false;
     AST *fn = gNotInScopeUse->parent;
     while (fn && fn->type != AST_FUNCTION_DECL && fn->type != AST_PROCEDURE_DECL) fn = fn->parent;
     AST *decl = fn ? findLocalNamed(fn, ident, fn) : NULL;
