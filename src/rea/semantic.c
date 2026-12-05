@@ -302,6 +302,24 @@ static AST *findLocalNamed(AST *node, const char *name, const AST *root) {
     return found;
 }
 
+static AST *findEnclosingFunction(AST *node);
+
+/* Whether `use` is the target of a plain `=`, not of `+=` or the like. */
+static bool isPlainAssignTarget(const AST *use) {
+    const AST *asg = use ? use->parent : NULL;
+    return asg && asg->type == AST_ASSIGN && asg->left == use && asg->token &&
+           asg->token->type == TOKEN_ASSIGN;
+}
+
+/* Names a plain `=` brought in with no `let` (`line = w + ": " + ...`), by
+ * function. A later use of the name is the same mistake, and its own "not in
+ * scope" told the model to declare it before an ended loop, against the
+ * first message's `let` (a walk-ahead of a model tester's round 558). */
+static PSCAL_THREAD_LOCAL const AST *gBareAssignFn[16];
+static PSCAL_THREAD_LOCAL char gBareAssignIdent[16][128];
+static PSCAL_THREAD_LOCAL int gBareAssignLine[16];
+static PSCAL_THREAD_LOCAL int gBareAssignCount = 0;
+
 /* Says why a local of that name is out of reach: declared below the use, or in
  * a block that has ended. False when the function has no such local. */
 static bool printLocalScopeHint(int useLine, const char *ident) {
@@ -310,10 +328,7 @@ static bool printLocalScopeHint(int useLine, const char *ident) {
      * ended: "declare it before that block" sent the model to the other
      * loop. A plain `=` is a new name, and the front end's hint writes its
      * `let` (a model tester's round 550). */
-    const AST *asg = gNotInScopeUse->parent;
-    if (asg && asg->type == AST_ASSIGN && asg->left == gNotInScopeUse && asg->token &&
-        asg->token->type == TOKEN_ASSIGN)
-        return false;
+    if (isPlainAssignTarget(gNotInScopeUse)) return false;
     AST *fn = gNotInScopeUse->parent;
     while (fn && fn->type != AST_FUNCTION_DECL && fn->type != AST_PROCEDURE_DECL) fn = fn->parent;
     AST *decl = fn ? findLocalNamed(fn, ident, fn) : NULL;
@@ -351,12 +366,27 @@ static void reportReaNotInScope(int line, const char *ident) {
         gLastNotInScopeCount++;
     }
 
+    const AST *useFn = frontendIsAether() && gNotInScopeUse && ident
+                           ? findEnclosingFunction((AST *)gNotInScopeUse)
+                           : NULL;
+    for (int i = 0; useFn && i < gBareAssignCount; i++) {
+        if (gBareAssignFn[i] == useFn && gBareAssignLine[i] < line &&
+            strncmp(gBareAssignIdent[i], ident, sizeof(gBareAssignIdent[i])) == 0)
+            return; /* the caller still counts it */
+    }
+
     const char *hint = reaFrontendUnknownIdentifierHint(ident);
 
     if (hint && !*hint) {
         return;
     }
     reportReaLineError(line, "identifier '%s' not in scope.", ident);
+    if (useFn && gBareAssignCount < 16 && isPlainAssignTarget(gNotInScopeUse)) {
+        gBareAssignFn[gBareAssignCount] = useFn;
+        snprintf(gBareAssignIdent[gBareAssignCount], sizeof(gBareAssignIdent[0]), "%s", ident);
+        gBareAssignLine[gBareAssignCount] = line;
+        gBareAssignCount++;
+    }
     const ReaModuleInfo *owner =
         !hint && frontendIsAether() ? findModuleWithPrivateFunction(ident) : NULL;
     if (printLocalScopeHint(line, ident)) {
@@ -4969,6 +4999,7 @@ void reaPerformSemanticAnalysis(AST *root) {
     if (!root) return;
     gLastNotInScopeLine = -1;
     gLastNotInScopeCount = 0;
+    gBareAssignCount = 0;
     ensureReaSymbolTables();
     ensureExceptionGlobals(root);
     AST *rewrittenRoot = desugarNode(root, TYPE_VOID);
