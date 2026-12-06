@@ -1394,6 +1394,16 @@ static void registerModuleInternalProcedures(ReaModuleInfo *module) {
 
 static ReaModuleExport *findModuleExport(const ReaModuleInfo *module, const char *name) {
     if (!module || !name) return NULL;
+    /* Aether's names are case-sensitive: a module that exports `type Span`
+     * and `fn span` gave its importer the type for `span(1, 4)`, "'span' is
+     * not callable." (another model's 1.2 probes, 2026-12-06). An exact
+     * match comes first; a match in another case stays the fallback. */
+    if (frontendIsAether()) {
+        for (int i = 0; i < module->export_count; i++) {
+            ReaModuleExport *exp = &module->exports[i];
+            if (exp->name && strcmp(exp->name, name) == 0) return exp;
+        }
+    }
     for (int i = 0; i < module->export_count; i++) {
         ReaModuleExport *exp = &module->exports[i];
         if (exp->name && strcasecmp(exp->name, name) == 0) {
