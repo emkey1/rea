@@ -3697,7 +3697,32 @@ static Symbol *lookupField(ClassInfo *ci, const char *name) {
 /* "Unknown field 'm' on class 'P'.", and for Aether, which has types and no
  * classes, the fields there are. */
 static Symbol *lookupMethod(ClassInfo *ci, const char *name);
+static PSCAL_THREAD_LOCAL int gLastUnknownFieldLine = -1;
+static PSCAL_THREAD_LOCAL char gLastUnknownField[16][160];
+static PSCAL_THREAD_LOCAL int gLastUnknownFieldCount = 0;
+static PSCAL_THREAD_LOCAL const char *gLastUnknownFieldModule = NULL;
 static void reportUnknownField(int line, const char *field, const char *cls) {
+    /* `e.first.c_str()` on a record without `first` visits the access three
+     * times (the call's receiver, its type, the argument), so the same
+     * FIELD-002 and hint were printed three times for one line (a C++ walk,
+     * 2026-12-06). For Aether, once per type, field and line; the caller still
+     * counts each. */
+    if (frontendIsAether()) {
+        char key[160];
+        snprintf(key, sizeof(key), "%s.%s", cls ? cls : "", field ? field : "");
+        if (line != gLastUnknownFieldLine || gImportingModulePath != gLastUnknownFieldModule) {
+            gLastUnknownFieldLine = line;
+            gLastUnknownFieldModule = gImportingModulePath;
+            gLastUnknownFieldCount = 0;
+        }
+        for (int i = 0; i < gLastUnknownFieldCount; i++) {
+            if (strcmp(gLastUnknownField[i], key) == 0) return;
+        }
+        if (gLastUnknownFieldCount < 16) {
+            snprintf(gLastUnknownField[gLastUnknownFieldCount], sizeof(gLastUnknownField[0]), "%s", key);
+            gLastUnknownFieldCount++;
+        }
+    }
     char names[256];
     size_t used = 0;
     names[0] = '\0';
@@ -5006,6 +5031,9 @@ void reaPerformSemanticAnalysis(AST *root) {
     if (!root) return;
     gLastNotInScopeLine = -1;
     gLastNotInScopeCount = 0;
+    gLastUnknownFieldLine = -1;
+    gLastUnknownFieldCount = 0;
+    gLastUnknownFieldModule = NULL;
     gBareAssignCount = 0;
     ensureReaSymbolTables();
     ensureExceptionGlobals(root);
