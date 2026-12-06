@@ -973,6 +973,13 @@ static char *tryResolveRelativePath(const char *relative, bool *out_exists) {
         }
     }
 
+    /* Rea's own library (the repository's lib/rea, the one beside the
+     * binary and the installed one) is not Aether's: `use "strings";`, from
+     * a Go habit, loaded Rea's strings module on a host with Rea installed
+     * and reported its Rea syntax as Aether errors (a Go walk, 2026-12-06).
+     * Aether's modules are the program's own files. */
+    if (frontendIsAether()) return NULL;
+
     char *repoResolved = tryResolveFromRepository(relative, out_exists);
     if (repoResolved) {
         return repoResolved;
