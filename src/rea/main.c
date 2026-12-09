@@ -515,14 +515,32 @@ static int foldDiagnosticContinuation(ParsedDiagnostic *items, int count, const 
         if (!prev->hint) {
             prev->hint = diagDupRange(text, text + strlen(text));
         } else {
+            /* A hint that ends its sentence is followed by another, "See
+             * SYN-001 in the Aether guide."; "...`.; see SYN-001 ..." read
+             * as a slip (an Aether model tester's round 1204) */
             size_t hintLen = strlen(prev->hint);
             size_t textLen = strlen(text);
-            char *merged = (char *)malloc(hintLen + 2 + textLen + 1);
+            char last = hintLen ? prev->hint[hintLen - 1] : '\0';
+            bool sentence = last == '.' || last == '!' || last == '?';
+            bool textEnds = textLen && strchr(".!?", text[textLen - 1]);
+            size_t sep = sentence ? 1 : 2; /* " " or "; " */
+            char *merged = (char *)malloc(hintLen + sep + textLen + 2);
             if (merged) {
                 memcpy(merged, prev->hint, hintLen);
-                merged[hintLen] = ';';
-                merged[hintLen + 1] = ' ';
-                memcpy(merged + hintLen + 2, text, textLen + 1);
+                if (sentence) {
+                    merged[hintLen] = ' ';
+                } else {
+                    merged[hintLen] = ';';
+                    merged[hintLen + 1] = ' ';
+                }
+                memcpy(merged + hintLen + sep, text, textLen + 1);
+                if (sentence) {
+                    merged[hintLen + sep] = (char)toupper((unsigned char)merged[hintLen + sep]);
+                    if (!textEnds) {
+                        merged[hintLen + sep + textLen] = '.';
+                        merged[hintLen + sep + textLen + 1] = '\0';
+                    }
+                }
                 free(prev->hint);
                 prev->hint = merged;
             }
