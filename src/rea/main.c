@@ -103,7 +103,7 @@ static void reaInstallSigint(void) {
 #endif
 }
 
-static const char *REA_USAGE =
+static const char *const REA_USAGE =
     "Usage: " PSCAL_FRONTEND_USAGE_NAME " <options> <source> [program_parameters...]\n"
     "   Options:\n"
     "     -v, --version          Display version.\n"
@@ -818,7 +818,9 @@ static void emitRuntimeDiagnosticsFromText(FILE *out,
  * at all, neither as a record nor as text. They are held for the run: a run-time
  * error carries them in its array, otherwise they are an array of their own
  * after the run. halt() leaves through exit() from inside the VM, with stderr
- * still captured, so an atexit handler prints them then. */
+ * still captured, so the VM's halt hook prints them then; per thread, since in
+ * the iOS app a run is a thread, exit() unwinds only it, and the process lives
+ * on. */
 static PSCAL_THREAD_LOCAL ParsedDiagnostic *gPendingWarnings = NULL;
 static PSCAL_THREAD_LOCAL int gPendingWarningCount = 0;
 static PSCAL_THREAD_LOCAL int gPendingWarningsToon = 0;
@@ -878,10 +880,24 @@ static void flushPendingWarnings(void) {
     freeParsedDiagnostics(items, count);
 }
 
+#if !defined(PSCAL_TARGET_IOS)
+/* On a command line the process ends with the run, and a library error's
+ * exit(1) leaves the VM without halt(): an atexit handler prints what is held
+ * then. Not in the iOS app, where a library error does not exit and the process
+ * outlives every run (the umbrella's Tests/ios_host_statics.sh, 2026-12-10). */
 static pthread_once_t gPendingFlushOnce = PTHREAD_ONCE_INIT;
 
 static void registerPendingWarningsFlush(void) {
     atexit(flushPendingWarnings);
+}
+#endif
+
+/* what halt() and, on a command line, exit() print: called while something is held */
+static void armPendingFlush(void) {
+    vmSetHaltHook(flushPendingWarnings);
+#if !defined(PSCAL_TARGET_IOS)
+    pthread_once(&gPendingFlushOnce, registerPendingWarningsFlush);
+#endif
 }
 
 static void holdPendingWarnings(ParsedDiagnostic *items, int count, int asToon) {
@@ -890,7 +906,7 @@ static void holdPendingWarnings(ParsedDiagnostic *items, int count, int asToon) 
     gPendingWarningCount = count;
     gPendingWarningsToon = asToon;
     if (count > 0) {
-        pthread_once(&gPendingFlushOnce, registerPendingWarningsFlush);
+        armPendingFlush();
     }
 }
 
@@ -1451,7 +1467,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                 gPendingRunCapture = &runtimeDiagCapture;
                 gPendingRunPath = path;
                 gPendingRunToon = diagnostics_toon;
-                pthread_once(&gPendingFlushOnce, registerPendingWarningsFlush);
+                armPendingFlush();
             }
             reaInstallSigint();
             VM vm;
@@ -1490,6 +1506,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             }
         }
     }
+    vmSetHaltHook(NULL);
     flushPendingWarnings();
 
     freeBytecodeChunk(&chunk);

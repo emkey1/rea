@@ -1588,7 +1588,7 @@ static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
 }
 
 /* The program that is being compiled, not a module of it. */
-static AST *gMainProgramRoot = NULL;
+static PSCAL_THREAD_LOCAL AST *gMainProgramRoot = NULL;
 
 static AST *topLevelFunction(AST *decls, const char *name) {
     if (!decls || !name) return NULL;
