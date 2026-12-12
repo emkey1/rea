@@ -1,0 +1,25 @@
+// Free Pascal routines Rea shares (build 35).
+int workerId;
+
+void worker() {
+  workerId = getcurrentthreadid();
+  threadswitch();
+}
+
+int main() {
+  writeln("pred ", pred(10));
+  writeln("frac ", frac(3.75):0:2);
+  writeln("hexstr ", hexstr(255, 4), " binstr ", binstr(5, 8));
+  writeln("popcnt ", popcnt(255));
+  writeln("rol ", roldword(1, 4), " ror ", rordword(16, 4));
+  writeln("bsf ", bsfdword(8), " bsr ", bsrqword(1024), " none ", bsfdword(0));
+  writeln("swapendian ", swapendian(1));
+  assert(2 > 1);
+  assert(2 > 1, "two is more than one");
+  writeln("comparestr ", comparestr("abc", "abc") == 0, " ", comparestr("abc", "abd") < 0);
+  writeln("comparetext ", comparetext("Hello", "hELLO") == 0);
+  int t = spawn worker();
+  join t;
+  writeln("worker id differs ", workerId != getcurrentthreadid());
+  return 0;
+}

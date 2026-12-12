@@ -1,0 +1,11 @@
+// A program's own routine keeps a name the VM has as a builtin.
+int popcnt(int x) { return 100 + x; }
+int hi(int x) { return x * 2; }
+int concat(int a, int b) { return a * 10 + b; }
+int beginthread(int x) { return x + 1; }
+int initcriticalsection(int x) { return x - 1; }
+
+int main() {
+  writeln(popcnt(1), " ", hi(4), " ", concat(1, 2), " ", beginthread(41), " ", initcriticalsection(43));
+  return 0;
+}

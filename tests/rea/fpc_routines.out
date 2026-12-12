@@ -1,0 +1,10 @@
+pred 9
+frac 0.75
+hexstr 00FF binstr 00000101
+popcnt 8
+rol 16 ror 1
+bsf 3 bsr 10 none 255
+swapendian 16777216
+comparestr true true
+comparetext true
+worker id differs true

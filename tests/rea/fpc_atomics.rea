@@ -1,0 +1,21 @@
+// The Interlocked atomics from two threads, as a statement and as a value.
+int counter;
+
+void worker() {
+  for (int i = 0; i < 1000; i = i + 1) {
+    interlockedincrement(counter);
+  }
+}
+
+int main() {
+  counter = 0;
+  int a = spawn worker();
+  int b = spawn worker();
+  join a;
+  join b;
+  writeln("counter ", counter);
+  int before = interlockedexchangeadd(counter, 5);
+  writeln("before ", before, " after ", counter);
+  writeln("dec ", interlockeddecrement(counter));
+  return 0;
+}

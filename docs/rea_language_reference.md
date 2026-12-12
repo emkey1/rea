@@ -71,7 +71,8 @@ const int LIMIT = 10;
 ### **Expressions and Operators**
 
 Rea supports the common arithmetic and comparison operators `+ - * / // % == != <
-<= > >=` plus logical `&&` and `||`.  Assignment forms such as `+=` and `-=` are
+<= > >=` plus logical `&&` and `||`, and on integers the bitwise `&`, `|`,
+`^`, `<<` and `>>`.  Assignment forms such as `+=` and `-=` are
 also available.  Operator precedence mirrors that of C.
 
 ### **Statements**
@@ -117,6 +118,29 @@ from 1, as in `copy` and `pos`, and are clipped to the string:
 `strinsert(s, pos, t)` puts `t` before position `pos`, and
 `strdelete(s, pos, n)` removes `n` characters from `pos`. `getenv(name)` reads
 an environment variable and `realtimeclock()` gives the time in seconds.
+
+Shared with Pascal, with Free Pascal's names and meanings:
+
+- `pred(x)`, the value before `x` (as `succ` gives the one after); `frac(x)`,
+  the fractional part of a real.
+- `hexstr(n, digits)` and `binstr(n, digits)`: the low `digits` digits of `n`
+  in base 16 (upper case) or 2, zero-padded.
+- Bits: `popcnt(n)` (1 bits at `n`'s own width), `swapendian(n)`,
+  `roldword(n, k)`/`rordword(n, k)` (rotate; also the `byte`, `word` and
+  `qword` forms), `bsfdword(n)`/`bsrdword(n)` (index of the lowest or highest 1
+  bit, 255 for 0; same forms).
+- `comparestr(a, b)` and `comparetext(a, b)` (the latter ignoring case): a
+  negative number, 0 or a positive number as `a` sorts before, equal to or
+  after `b`.
+- `assert(cond [, message])` ends the program with status 227 and the message
+  and line on standard error when `cond` is false.
+- Threads: `getcurrentthreadid()` (0 in the main thread), `threadswitch()`, and
+  atomic steps on an `int` variable that need no mutex:
+  `interlockedincrement(n)`, `interlockeddecrement(n)` (the new value),
+  `interlockedexchange(n, v)`, `interlockedexchangeadd(n, d)` (the old value),
+  `interlockedcompareexchange(n, v, expected)`, and each with a `64` suffix.
+
+A program's own function of one of these names keeps it.
 
 To change a string variable in place, call its methods: `s.insert(pos, t)`
 is `s = strinsert(s, pos, t)` and `s.remove(pos, n)` is
