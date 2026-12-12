@@ -92,6 +92,7 @@ void rea_insertType(const char* name, AST* typeDef) {
     entry->typeAST = copyAST(typeDef);
     entry->next = type_table;
     type_table = entry;
+    pscalNoteTypeTablesChanged();
 }
 
 AST* rea_newASTNode(ASTNodeType type, Token* token) {
