@@ -1256,6 +1256,60 @@ fi
 
 # Before rea_cache_binary_staleness, which pushes the binary's mtime into the
 # future and so leaves every later cache entry stale.
+# rea --bundle writes the program as one executable: this binary with the
+# program's bytecode after it. The copy runs from another directory with no
+# source, takes every word as a parameter (options too), runs class methods,
+# and coerces an int argument for a double parameter as a compiled run does.
+# Not in an iOS build, where --bundle is refused.
+rea_bundle_test() {
+    local work rc=0 out expected bundle_err
+    work=$(mktemp -d)
+    mkdir -p "$work/src" "$work/elsewhere"
+    cat > "$work/src/bundled.rea" <<'REA'
+class Counter {
+  int n;
+  void bump() { myself.n = myself.n + 1; }
+}
+void show(double x) { writeln(x); }
+int main() {
+  Counter c = new Counter();
+  int i;
+  writeln("params ", paramcount());
+  for (i = 1; i <= paramcount(); i = i + 1) { writeln("[", paramstr(i), "]"); }
+  for (i = 0; i < 5; i = i + 1) { c.bump(); }
+  writeln("count ", c.n);
+  show(2);
+  return 0;
+}
+REA
+    if ! bundle_err=$(cd "$work/src" && "$REA_BIN" --bundle bundled.rea -o "$work/bundled" 2>&1); then
+        rm -rf "$work"
+        if printf '%s' "$bundle_err" | grep -q 'not available in the iOS app'; then
+            echo "SKIP"
+            return 0
+        fi
+        printf 'rea --bundle failed: %s\n' "$bundle_err"
+        return 1
+    fi
+    mv "$work/bundled" "$work/elsewhere/copy"
+    rm -rf "$work/src"
+    out=$(cd "$work/elsewhere" && ./copy -v "two words" 2>&1) || rc=$?
+    expected=$'params 2\n[ -v]\n[ two words]\ncount 5\n2.000000'
+    rm -rf "$work"
+    if [ "$rc" -ne 0 ] || [ "$out" != "$expected" ]; then
+        printf 'exit %s, output:\n%s\n' "$rc" "$out"
+        return 1
+    fi
+}
+
+if ! details=$(rea_bundle_test); then
+    harness_report FAIL "rea_bundle" "rea --bundle writes a program that runs as one file" "$details"
+elif [ "$details" = "SKIP" ]; then
+    harness_report SKIP "rea_bundle" "rea --bundle writes a program that runs as one file" "--bundle is not available in this build"
+else
+    harness_report PASS "rea_bundle" "rea --bundle writes a program that runs as one file"
+fi
+
 if details=$(rea_cache_roundtrip_test); then
     harness_report PASS "rea_cache_roundtrip" "A cached run of a class/function name collision prints what the compile did"
 else

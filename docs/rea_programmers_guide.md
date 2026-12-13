@@ -56,6 +56,7 @@ Files in `Examples/rea` are executable scripts with a `#!/usr/bin/env rea` sheba
 - `--no-run` – compile without running to perform static analysis or bytecode inspection.
 - `--vm-trace-head=N` – trace the first `N` VM instructions.
 - `--no-cache` – compile fresh; neither read nor write the bytecode cache in `~/.pscal/bc_cache`.
+- `--bundle [-o OUT]` – write the program as one executable instead of running it; OUT defaults to the source name without its extension.
 - `-O0` – turn off the compiler and VM optimizations (debugging, timing comparisons); implies `--no-cache`.
 - `--prune-cache` – remove the cache entries whose source file no longer exists, then exit (`--verbose` lists each one).
 - `--strict` – enable stricter top-level parsing.
@@ -430,6 +431,7 @@ Before cutting a release candidate:
 - `--dump-ext-builtins` – dump extended builtin inventory.
 - `--vm-trace-head=N` – trace the first `N` VM instructions.
 - `--no-cache` – neither read nor write `~/.pscal/bc_cache`.
+- `--bundle [-o OUT]` – write the program as one executable (a copy of `rea` with the compiled program appended) instead of running it. Strings stay readable; this is distribution, not protection. See [bundled executables](https://github.com/emkey1/pscal/blob/main/Docs/bundled_executables.md).
 - `-O0` – turn off the compiler and VM optimizations (debugging, timing comparisons); implies `--no-cache`.
 - `--prune-cache` – remove cache entries whose source file is gone, then exit.
 - `--strict` – enable stricter top-level parsing.

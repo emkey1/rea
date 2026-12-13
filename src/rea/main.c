@@ -17,6 +17,7 @@
 #include "vm/vm_fx_policy.h"
 #include "ext_builtins/plugin_loader.h"
 #include "core/cache.h"
+#include "core/bundle.h"
 #include "core/utils.h"
 #include "core/preproc.h"
 #include "core/build_info.h"
@@ -128,6 +129,8 @@ static const char *const REA_USAGE =
     "     --diagnostics-json     Emit compiler diagnostics as JSON on failure.\n"
     "     --diagnostics-toon     Emit compiler diagnostics as TOON on failure.\n"
     "     --vm-trace-head=N      Trace first N instructions in the VM (also enabled by '{trace on}' in source).\n"
+    "     --bundle [-o <out>]    Write the program as one executable (this frontend plus its bytecode)\n"
+    "                            instead of running it; <out> defaults to the source name without extension.\n"
     "     --deny LIST            Refuse builtins of these effect classes: io,net,proc,clock,random,ext,all.\n"
     "     --fx-record FILE       Record the results of effectful builtins to FILE.\n"
     "     --fx-replay FILE       Replay effectful builtins from a recorded FILE.\n"
@@ -140,6 +143,34 @@ static const char *const REA_USAGE =
     "     thread_stats()                        Array of records summarizing pool usage.\n";
 
 static const char *const kReaCompilerId = PSCAL_FRONTEND_COMPILER_ID;
+
+/* The builtins a program compiles against and runs with. */
+static void reaRegisterFrontendBuiltins(void) {
+    registerAllBuiltins();
+    reaRegisterThreadBuiltins();
+    /* memory stream helpers */
+    registerBuiltinFunction("mstreamappendbyte", AST_FUNCTION_DECL, NULL);
+    /* C-like style cast helpers */
+    registerBuiltinFunction("int", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("double", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("float", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("char", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("bool", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("byte", AST_FUNCTION_DECL, NULL);
+    /* synonyms to avoid keyword collisions */
+    registerBuiltinFunction("toint", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("todouble", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("tofloat", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("tochar", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("tobool", AST_FUNCTION_DECL, NULL);
+    registerBuiltinFunction("tobyte", AST_FUNCTION_DECL, NULL);
+}
+
+#ifndef PSCAL_NO_CLI_ENTRYPOINTS
+/* Set by main() when this executable is a bundle (core/bundle.h); the entry
+ * point then runs the program it carries instead of reading options. */
+static PSCAL_THREAD_LOCAL PscalBundle *s_self_bundle = NULL;
+#endif
 
 typedef struct DiagnosticCapture {
     int enabled;
@@ -1080,6 +1111,41 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     if (!argv || argc <= 0) {
         REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
     }
+#ifndef PSCAL_NO_CLI_ENTRYPOINTS
+    if (s_self_bundle) {
+        /* As a cached chunk runs below, with every word after argv[0] the program's. */
+        PscalBundle *bundle = s_self_bundle;
+        s_self_bundle = NULL;
+        initSymbolSystem();
+        reaSymbolStateActive = true;
+        gSuppressWriteSpacing = (frontendGetKind() == FRONTEND_KIND_AETHER) ? 1 : 0;
+        gUppercaseBooleans = 0;
+        reaRegisterFrontendBuiltins();
+        gParamCount = argc > 1 ? argc - 1 : 0;
+        gParamValues = argc > 1 ? &argv[1] : NULL;
+        BytecodeChunk chunk;
+        initBytecodeChunk(&chunk);
+        int status = EXIT_FAILURE;
+        if (pscalBundleLoadChunk(bundle, &chunk)) {
+            reaInstallSigint();
+            VM vm;
+            initVM(&vm);
+            g_sigint_vm = &vm;
+            InterpretResult result = interpretBytecode(&vm, &chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
+            g_sigint_vm = NULL;
+            bool interrupted = vmRunWasInterrupted(&vm);
+            freeVM(&vm);
+            status = interrupted ? 128 + SIGINT : (result == INTERPRET_OK ? EXIT_SUCCESS : EXIT_FAILURE);
+        }
+        freeBytecodeChunk(&chunk);
+        freeProcedureTable();
+        pscalBundleFree(bundle);
+        REA_RETURN(vmExitWithCleanup(status));
+    }
+#endif
+    const char *bundle_out = NULL;
+    char *bundle_default_out = NULL;
+    int bundle_flag = 0;
     while (argc > argi && argv && argv[argi] && argv[argi][0] == '-') {
         if (strcmp(argv[argi], "-h") == 0 || strcmp(argv[argi], "--help") == 0) {
             printf("%s", REA_USAGE);
@@ -1145,6 +1211,10 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             diagnostics_toon = 1;
         } else if (strncmp(argv[argi], "--vm-trace-head=", 16) == 0) {
             vm_trace_head = atoi(argv[argi] + 16);
+        } else if (strcmp(argv[argi], "--bundle") == 0) {
+            bundle_flag = 1;
+        } else if (strcmp(argv[argi], "-o") == 0 && argi + 1 < argc) {
+            bundle_out = argv[++argi];
         } else if (pscalFxIsCliFlag(argv[argi])) {
             const char *fx_value = (argi + 1 < argc) ? argv[argi + 1] : NULL;
             if (!pscalFxHandleCliFlag(argv[argi], fx_value)) {
@@ -1180,6 +1250,21 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     }
 
     const char *path = argv[argi++];
+    if (bundle_out && !bundle_flag) {
+        fprintf(stderr, "Error: -o names the output of --bundle.\n");
+        REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
+    }
+    if (bundle_flag) {
+        if (!pscalBundleTrailingArgs(PSCAL_FRONTEND_USAGE_NAME, argc, argv, argi, &bundle_out)) {
+            REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
+        }
+        argi = argc;
+        if (!bundle_out) {
+            bundle_default_out = pscalBundleDefaultOutput(path);
+            bundle_out = bundle_default_out;
+        }
+    }
+    bool bundle_written = false;
     FILE *f = fopen(path, "rb");
     if (!f) {
         perror("open");
@@ -1242,24 +1327,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
      * Rea, so suppress the spacing specifically for the Aether frontend. */
     gSuppressWriteSpacing = (frontendGetKind() == FRONTEND_KIND_AETHER) ? 1 : 0;
     gUppercaseBooleans = 0;
-    registerAllBuiltins();
-    reaRegisterThreadBuiltins();
-    /* memory stream helpers */
-    registerBuiltinFunction("mstreamappendbyte", AST_FUNCTION_DECL, NULL);
-    /* C-like style cast helpers */
-    registerBuiltinFunction("int", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("double", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("float", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("char", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("bool", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("byte", AST_FUNCTION_DECL, NULL);
-    /* synonyms to avoid keyword collisions */
-    registerBuiltinFunction("toint", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("todouble", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("tofloat", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("tochar", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("tobool", AST_FUNCTION_DECL, NULL);
-    registerBuiltinFunction("tobyte", AST_FUNCTION_DECL, NULL);
+    reaRegisterFrontendBuiltins();
 
     DiagnosticCapture diagCapture = {
         .enabled = diagnostics_json,
@@ -1333,7 +1401,8 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     setBytecodeChunkSourcePath(&chunk, path);
     bool used_cache = 0;
     const char* cache_miss_reason = NULL;  // else pscalCacheLastLoadError()
-    if (!no_cache) used_cache = loadBytecodeFromCache(path, kReaCompilerId, argv[0], dep_array, dep_count, &chunk);
+    /* A bundle takes the pre-link chunk a compile produces; a cached one comes back linked. */
+    if (!no_cache && !bundle_out) used_cache = loadBytecodeFromCache(path, kReaCompilerId, argv[0], dep_array, dep_count, &chunk);
     if (used_cache) {
 #if defined(__APPLE__)
 #define PSCAL_STAT_SEC(st) ((st).st_mtimespec.tv_sec)
@@ -1394,6 +1463,10 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         if (compilation_ok) {
             finalizeBytecode(&chunk);
             if (!no_cache) saveBytecodeToCacheWithDependencies(path, kReaCompilerId, dep_array, dep_count, &chunk);
+            if (bundle_out) {
+                bundle_written = pscalBundleWrite(bundle_out, path, &chunk, NULL, 0);
+                if (!bundle_written) compilation_ok = false;
+            }
             // VM 2.0 Phase 2b (plan §5.7): link AFTER saving to cache, never
             // before -- see compiler.c's compileASTToBytecode() comment.
             // Must also run before the disassembly below.
@@ -1459,7 +1532,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             gParamValues = &argv[argi];
         }
 
-        if (dump_bytecode_only_flag || no_run_flag) {
+        if (dump_bytecode_only_flag || no_run_flag || bundle_written) {
             result = INTERPRET_OK;
         } else {
             DiagnosticCapture runtimeDiagCapture = {
@@ -1522,6 +1595,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     freeProcedureTable();
     if (preprocessed_source) free(preprocessed_source);
     free(src);
+    free(bundle_default_out);
     REA_RETURN(vmExitWithCleanup(interrupted ? 128 + SIGINT
                                              : (result == INTERPRET_OK ? EXIT_SUCCESS : EXIT_FAILURE)));
 }
@@ -1529,6 +1603,10 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 
 #ifndef PSCAL_NO_CLI_ENTRYPOINTS
 int main(int argc, char **argv) {
+    PscalBundle bundle;
+    int bundled = pscalBundleOpenSelf(PSCAL_FRONTEND_KIND, &bundle);
+    if (bundled < 0) return EXIT_FAILURE;
+    if (bundled > 0) s_self_bundle = &bundle;
     return PSCAL_FRONTEND_MAIN_NAME(argc, argv);
 }
 #endif
