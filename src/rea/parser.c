@@ -665,7 +665,7 @@ static AST *parseStringLiteralSequence(ReaParser *p) {
         charCandidate = false;
     }
 
-    Token *tok = (Token *)malloc(sizeof(Token));
+    Token *tok = (Token *)calloc(1, sizeof(Token));
     if (!tok) {
         free(buffer);
         return NULL;
