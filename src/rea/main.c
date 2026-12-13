@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include "vm/vm.h"
+#include "vm/vm_native.h"
 #include "vm/vm_fx_policy.h"
 #include "ext_builtins/plugin_loader.h"
 #include "core/cache.h"
@@ -117,6 +118,8 @@ static const char *const REA_USAGE =
     "     --no-run               Compile but skip VM execution.\n"
     "     --dump-ext-builtins    List extended builtin inventory and exit.\n"
     "     --no-cache             Compile fresh; neither read nor write cached bytecode.\n"
+    "     --native               Translate the program to C, compile it with the system C compiler\n"
+    "                            (cached in ~/.pscal/native_cache) and run that; the VM if it fails.\n"
     "     -O0                    Turn off compiler and VM optimizations (debugging, A/B timing); implies --no-cache.\n"
     "     --prune-cache          Remove cached bytecode whose source file is gone, then exit.\n"
     "     --verbose              Print compilation/cache status messages.\n"
@@ -1099,6 +1102,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     }
 #endif
     int verbose_flag = 0;
+    int native_flag = 0;
     int strict_mode = 0;
     int verbose_compat = 0;
     int diagnostics_json = 0;
@@ -1196,6 +1200,8 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             gPscalOptDisabled = false;
         } else if (strcmp(argv[argi], "--verbose") == 0) {
             verbose_flag = 1;
+        } else if (strcmp(argv[argi], "--native") == 0) {
+            native_flag = 1;
         } else if (strcmp(argv[argi], "--verbose-compat") == 0 ||
                    strcmp(argv[argi], "--verbose-errors") == 0) {
             verbose_compat = 1;
@@ -1563,6 +1569,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                 vm.trace_head_instructions = 16;
             }
             g_sigint_vm = &vm;
+            if (native_flag && !gPscalOptDisabled && vm.trace_head_instructions <= 0) {
+                vmNativePrepare(&chunk, procedure_table, verbose_flag != 0);
+            }
             result = interpretBytecode(&vm, &chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
             g_sigint_vm = NULL;
             interrupted = vmRunWasInterrupted(&vm);   // Ctrl-C: 130, and no runtime-error report
