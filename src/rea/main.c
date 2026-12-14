@@ -1127,6 +1127,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         initBytecodeChunk(&chunk);
         int status = EXIT_FAILURE;
         if (pscalBundleLoadChunk(bundle, &chunk)) {
+            /* As a run from source, a run-time error starts "file:line:"; the
+             * bundle keeps the source's file name for that. */
+            if (bundle->source_name) setBytecodeChunkSourcePath(&chunk, bundle->source_name);
             reaInstallSigint();
             VM vm;
             initVM(&vm);
