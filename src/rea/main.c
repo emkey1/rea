@@ -134,6 +134,8 @@ static const char *const REA_USAGE =
     "     --vm-trace-head=N      Trace first N instructions in the VM (also enabled by '{trace on}' in source).\n"
     "     --bundle [-o <out>]    Write the program as one executable (this frontend plus its bytecode)\n"
     "                            instead of running it; <out> defaults to the source name without extension.\n"
+    "     --build [-o <out>]     As --bundle, and the program translated to C and compiled with the system\n"
+    "                            C compiler goes in too; the executable runs that, with no compiler needed.\n"
     "     --deny LIST            Refuse builtins of these effect classes: io,net,proc,clock,random,ext,all.\n"
     "     --fx-record FILE       Record the results of effectful builtins to FILE.\n"
     "     --fx-replay FILE       Replay effectful builtins from a recorded FILE.\n"
@@ -1103,6 +1105,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 #endif
     int verbose_flag = 0;
     int native_flag = 0;
+    int build_flag = 0;
     int strict_mode = 0;
     int verbose_compat = 0;
     int diagnostics_json = 0;
@@ -1134,6 +1137,12 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             /* As a run from source, a run-time error starts "file:line:"; the
              * bundle keeps the source's file name for that. */
             if (bundle->source_name) setBytecodeChunkSourcePath(&chunk, bundle->source_name);
+            if (bundle->native_size > 0) {
+                char err[512];
+                if (!vmNativeAttachEmbedded(&chunk, bundle->native_data, bundle->native_size, err, sizeof(err))) {
+                    fprintf(stderr, "%s: %s; running in the VM.\n", argv[0], err);
+                }
+            }
             reaInstallSigint();
             VM vm;
             initVM(&vm);
@@ -1202,6 +1211,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             verbose_flag = 1;
         } else if (strcmp(argv[argi], "--native") == 0) {
             native_flag = 1;
+        } else if (strcmp(argv[argi], "--build") == 0) {
+            bundle_flag = 1;
+            build_flag = 1;
         } else if (strcmp(argv[argi], "--verbose-compat") == 0 ||
                    strcmp(argv[argi], "--verbose-errors") == 0) {
             verbose_compat = 1;
@@ -1260,7 +1272,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 
     const char *path = argv[argi++];
     if (bundle_out && !bundle_flag) {
-        fprintf(stderr, "Error: -o names the output of --bundle.\n");
+        fprintf(stderr, "Error: -o names the output of --bundle or --build.\n");
         REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
     }
     if (bundle_flag) {
@@ -1541,7 +1553,19 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             gParamValues = &argv[argi];
         }
 
-        if (dump_bytecode_only_flag || no_run_flag || bundle_written) {
+        if (bundle_written && build_flag) {
+            /* --build: the chunk is linked as loading the bundle will link it. */
+            char lib[4096 + 64];
+            bool built = false;
+            if (gPscalOptDisabled) {
+                fprintf(stderr, "--build: -O0 is not supported yet; use --bundle\n");
+            } else {
+                built = vmNativeBuildLibrary(&chunk, procedure_table, verbose_flag != 0, lib, sizeof(lib)) &&
+                        pscalBundleAttachNative(bundle_out, lib);
+            }
+            if (!built) unlink(bundle_out);
+            result = built ? INTERPRET_OK : INTERPRET_COMPILE_ERROR;
+        } else if (dump_bytecode_only_flag || no_run_flag || bundle_written) {
             result = INTERPRET_OK;
         } else {
             DiagnosticCapture runtimeDiagCapture = {
