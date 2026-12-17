@@ -1294,7 +1294,7 @@ REA
     mv "$work/bundled" "$work/elsewhere/copy"
     rm -rf "$work/src"
     out=$(cd "$work/elsewhere" && ./copy -v "two words" 2>&1) || rc=$?
-    expected=$'params 2\n[ -v]\n[ two words]\ncount 5\n2.000000'
+    expected=$'params 2\n[-v]\n[two words]\ncount 5\n2.000000'
     rm -rf "$work"
     if [ "$rc" -ne 0 ] || [ "$out" != "$expected" ]; then
         printf 'exit %s, output:\n%s\n' "$rc" "$out"

@@ -1,0 +1,5 @@
+str e = "";
+int n = 5;
+writeln("[", e, "]");
+writeln("[", n, "] (", n, ") {", n, "}");
+writeln("a", n, "b");
