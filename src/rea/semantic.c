@@ -3436,6 +3436,13 @@ static void collectMethods(AST *node) {
                                              * twice (once via freeAST(program), once here).
                                              * Copy, exactly as the sibling block above does. */
                                             ps->type_def = copyAST(node);
+                                            /* Its parameter count now, as a module
+                                             * procedure's: a call compiled before
+                                             * the definition (Aether's `c.f(x)`
+                                             * above `fn f(self: T, x: Int)`) read
+                                             * arity 0, "expects 0 arguments, got
+                                             * 2" (an Aether test campaign). */
+                                            ps->arity = (uint8_t)countFunctionParams(node);
                                             hashTableInsert(procedure_table, ps);
                                             existing = ps;
                                         }
