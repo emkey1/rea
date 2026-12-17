@@ -4845,8 +4845,13 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                      * record too and gave no code ("'acc.add' expects 2 argument(s) but 1 were
                      * provided."). A method of this file has its own check before. Not a method with a
                      * result: a wrong call of one stops only when it is reached, so it may run. */
+                    /* An extension method (`fn f(self: T, by: Int)`: no v-table slot,
+                     * where a method declared in its type has one) is checked whatever
+                     * it returns: `c.f(2, 3)` passed its values shifted, and `c.f()`
+                     * stopped uncoded (Aether D149). */
+                    bool extensionMethod = !decl->is_virtual;
                     if (frontendIsAether() && implicitCount == 1 && node->left && node->child_count > 0 &&
-                        (decl->type == AST_PROCEDURE_DECL || decl->var_type == TYPE_VOID) &&
+                        (decl->type == AST_PROCEDURE_DECL || decl->var_type == TYPE_VOID || extensionMethod) &&
                         node->children[0] == node->left && node->child_count != totalParams) {
                         AST *last = getFunctionParam(decl, totalParams - 1);
                         const char *method = strrchr(node->token->value, '.');
