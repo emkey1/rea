@@ -136,7 +136,7 @@ static const char *const REA_USAGE =
     "                            instead of running it; <out> defaults to the source name without extension.\n"
     "     --build [-o <out>]     As --bundle, and the program translated to C and compiled with the system\n"
     "                            C compiler goes in too; the executable runs that, with no compiler needed.\n"
-    "     --deny LIST            Refuse builtins of these effect classes: io,net,proc,clock,random,ext,all.\n"
+    "     --deny LIST            Refuse builtins of these effect classes: io,net,proc,clock,random,ext,sys,all.\n"
     "     --fx-record FILE       Record the results of effectful builtins to FILE.\n"
     "     --fx-replay FILE       Replay effectful builtins from a recorded FILE.\n"
     "\n"

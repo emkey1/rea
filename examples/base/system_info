@@ -1,0 +1,81 @@
+#!/usr/bin/env rea
+// SystemInfo() describes the machine so a program can size its work to it.
+//
+// SystemInfo() returns every fact as key=value lines. SystemInfo("key") returns
+// one value as a string, or "" for a key this machine does not have (a second
+// GPU, a CPU model the system does not name). The keys are listed in
+// pscal-core's docs/pscal_vm_builtins.md.
+//
+// This program prints what it found, then the plan a parallel job would make
+// from it: how many worker threads, how much memory each may take, whether to
+// use the GPU, and how to place the workers on NUMA nodes.
+
+// A value as a number; 0 when the key is missing.
+int num(str key) {
+    return atoi(SystemInfo(key));
+}
+
+// key("cpu.type.", 2, "cores") is "cpu.type.2.cores"
+str key(str prefix, int i, str field) {
+    return prefix + inttostr(i) + "." + field;
+}
+
+int i;
+printf("Machine\n");
+printf("  system   : %s on %s\n", SystemInfo("os"), SystemInfo("arch"));
+if (length(SystemInfo("cpu.model")) > 0) {
+    printf("  CPU      : %s\n", SystemInfo("cpu.model"));
+}
+printf("  cores    : %d (%d threads)\n", num("cpu.physical"), num("cpu.logical"));
+for (i = 0; i < num("cpu.types"); i++) {
+    printf("             %d %s (%s)\n", num(key("cpu.type.", i, "cores")),
+           SystemInfo(key("cpu.type.", i, "name")), SystemInfo(key("cpu.type.", i, "class")));
+}
+printf("  memory   : %d MB, %d MB free\n", num("memory.mb"), num("memory.available.mb"));
+
+int gpus = num("gpu.count");
+for (i = 0; i < gpus; i++) {
+    printf("  GPU %d    : %s, %d cores, %d MB", i, SystemInfo(key("gpu.", i, "name")),
+           num(key("gpu.", i, "cores")), num(key("gpu.", i, "memory.mb")));
+    if (num(key("gpu.", i, "unified")) == 1) {
+        printf(" shared with the CPU");
+    }
+    printf("\n");
+}
+
+int nodes = num("numa.nodes");
+printf("  NUMA     : %d node(s)\n", nodes);
+
+// One worker per performance core. Efficiency cores are slower, so a job that
+// splits its work evenly would wait on them; leave them to the rest of the
+// system. A machine that names no kinds of core counts all of them.
+int workers = num("cpu.performance");
+if (workers < 1) { workers = num("cpu.logical"); }
+if (workers < 1) { workers = 1; }
+
+// Take at most half of the memory free now, shared among the workers.
+// memory.available.mb is read again at every call, so ask just before
+// allocating. In Rea, / always gives a float: // divides integers.
+int perWorkerMb = num("memory.available.mb") // (2 * workers);
+
+printf("\nPlan\n");
+printf("  workers  : %d, one per performance core\n", workers);
+if (num("cpu.efficiency") > 0) {
+    printf("  leave    : %d efficiency cores for the rest of the system\n", num("cpu.efficiency"));
+}
+printf("  memory   : up to %d MB per worker\n", perWorkerMb);
+if (gpus > 0 && num("gpu.0.cores") > 0) {
+    printf("  GPU      : offload the heavy loops to %s\n", SystemInfo("gpu.0.name"));
+} else {
+    printf("  GPU      : none found, everything on the CPU\n");
+}
+if (nodes > 1) {
+    // Memory on another node is slower to reach: keep each group of workers on
+    // its own node's CPUs and allocate from there.
+    for (i = 0; i < nodes; i++) {
+        printf("  node %d   : workers on CPUs %s, %d MB local\n", i,
+               SystemInfo(key("numa.", i, "cpus")), num(key("numa.", i, "memory.mb")));
+    }
+} else {
+    printf("  NUMA     : one node, no placement needed\n");
+}
