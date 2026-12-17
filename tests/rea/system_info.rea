@@ -1,0 +1,8 @@
+// SystemInfo(): key=value lines; SystemInfo(key): one value. The values are the
+// machine's, so this checks only how they fit together.
+str all = SystemInfo();
+int physical = atoi(SystemInfo("cpu.physical"));
+int perf = atoi(SystemInfo("cpu.performance"));
+int eff = atoi(SystemInfo("cpu.efficiency"));
+writeln(length(all) > 0, " ", physical >= 1, " ", perf >= 1, " ", perf + eff == physical);
+writeln("missing key length: ", length(SystemInfo("no.such.key")));
