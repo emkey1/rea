@@ -31,6 +31,7 @@
 #include "compiler/bytecode_link.h"
 #include "compiler/compiler.h"
 #include "compiler/explore.h"
+#include "vm/step.h"
 #include "backend_ast/builtin.h"
 #include "common/frontend_kind.h"
 #include "rea/builtins/thread.h"
@@ -137,6 +138,8 @@ static const char *const REA_USAGE =
     "     --dump-bytecode-only   Dump compiled bytecode and exit (no execution).\n"
     "     --explore=FILE         Write every step of the compile to FILE as JSON (tokens, trees, bytecode;\n"
     "                            \"-\" for standard output) and exit (no execution).\n"
+    "     --step=FILE            Write the VM's state to FILE as JSON before each instruction it stops at.\n"
+    "     --step-from=FILE       Take how far to go next from FILE: step, line, over, out, run, ...\n"
     "     --no-run               Compile but skip VM execution.\n"
     "     --dump-ext-builtins    List extended builtin inventory and exit.\n"
     "     --no-cache             Compile fresh; neither read nor write cached bytecode.\n"
@@ -1129,6 +1132,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     int verbose_flag = 0;
     int native_flag = 0;
     const char *explore_out = NULL;
+    pscalStepReset();
     int build_flag = 0;
     int strict_mode = 0;
     int verbose_compat = 0;
@@ -1219,6 +1223,8 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             dump_bytecode_only_flag = 1;
         } else if (strncmp(argv[argi], "--explore=", 10) == 0) {
             explore_out = argv[argi] + 10;
+            no_cache = 1;
+        } else if (pscalStepOption(argv[argi])) {
             no_cache = 1;
         } else if (strcmp(argv[argi], "--no-run") == 0) {
             no_run_flag = 1;
@@ -1634,11 +1640,13 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                                     (src && strstr(src, "trace on")))) {
                 vm.trace_head_instructions = 16;
             }
+            bool step_ready = pscalStepAttach(&vm);
             g_sigint_vm = &vm;
             if (native_flag && !gPscalOptDisabled && vm.trace_head_instructions <= 0) {
                 vmNativePrepare(&chunk, procedure_table, verbose_flag != 0);
             }
-            result = interpretBytecode(&vm, &chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
+            result = !step_ready ? INTERPRET_COMPILE_ERROR :
+                interpretBytecode(&vm, &chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
             g_sigint_vm = NULL;
             interrupted = vmRunWasInterrupted(&vm);   // Ctrl-C: 130, and no runtime-error report
             if (interrupted) {
