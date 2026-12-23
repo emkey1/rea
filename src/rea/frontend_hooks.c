@@ -26,6 +26,14 @@ AST *reaFrontendParseSource(const char *source) {
                                             : parseRea(source);
 }
 
+bool reaFrontendReadTokens(const char *source,
+                           void (*each)(void *context, const char *start, size_t length, const char *kind),
+                           void *context) {
+    if (!g_rea_frontend_hooks.readTokens) return false;
+    g_rea_frontend_hooks.readTokens(source, each, context);
+    return true;
+}
+
 void reaFrontendSetStrictMode(int enable) {
     if (g_rea_frontend_hooks.setStrictMode) g_rea_frontend_hooks.setStrictMode(enable);
     else reaSetStrictMode(enable);

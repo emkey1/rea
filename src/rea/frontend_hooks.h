@@ -55,6 +55,11 @@ typedef struct ReaFrontendHooks {
     const char *(*foreignLibraryHint)(const char *path);
     /* A repair hint for a field the record does not declare, or NULL. */
     const char *(*unknownFieldHint)(const char *record, const char *field);
+    /* The tokens of source as the front end's parser reads them, for --explore,
+     * silently and in order; start is in source. NULL: the lexer's own. */
+    void (*readTokens)(const char *source,
+                       void (*each)(void *context, const char *start, size_t length, const char *kind),
+                       void *context);
 } ReaFrontendHooks;
 
 /* Install the active front end's hooks. Passing NULL clears them. */
@@ -63,6 +68,9 @@ void reaSetFrontendHooks(const ReaFrontendHooks *hooks);
 /* Engine-side accessors. Each is safe with no hooks installed: entry points run
  * the built-in Rea behaviour, optional behaviours no-op. */
 AST *reaFrontendParseSource(const char *source);
+bool reaFrontendReadTokens(const char *source,
+                           void (*each)(void *context, const char *start, size_t length, const char *kind),
+                           void *context); /* false: it has no reader of its own */
 void reaFrontendSetStrictMode(int enable);
 void reaFrontendResetSymbolState(void);
 void reaFrontendInvalidateGlobalState(void);

@@ -107,21 +107,33 @@ static void reaInstallSigint(void) {
 #endif
 }
 
+typedef struct {
+    const char *source;
+    int line, line_start, seen;
+} ExplorePlace;
+
+static void exploreToken(void *context, const char *start, size_t length, const char *kind) {
+    ExplorePlace *place = context;
+    int at = (int)(start - place->source);
+    for (; place->seen < at; place->seen++) {
+        if (place->source[place->seen] == '\n') {
+            place->line++;
+            place->line_start = place->seen + 1;
+        }
+    }
+    pscalExploreToken(place->line, at - place->line_start + 1, at, (int)length, kind);
+}
+
 /* The source's tokens, for --explore: the parser takes its own as it goes. */
 static void exploreTokens(const char *source) {
-    ReaLexer lexer;
-    reaInitLexer(&lexer, source);
+    ExplorePlace place = {source, 1, 0, 0};
     pscalExploreTokensBegin();
-    int line = 1, line_start = 0, seen = 0;
-    for (ReaToken token = reaNextToken(&lexer); token.type != REA_TOKEN_EOF; token = reaNextToken(&lexer)) {
-        int at = (int)(token.start - source);
-        for (; seen < at; seen++) {
-            if (source[seen] == '\n') {
-                line++;
-                line_start = seen + 1;
-            }
+    if (!reaFrontendReadTokens(source, exploreToken, &place)) {
+        ReaLexer lexer;
+        reaInitLexer(&lexer, source);
+        for (ReaToken token = reaNextToken(&lexer); token.type != REA_TOKEN_EOF; token = reaNextToken(&lexer)) {
+            exploreToken(&place, token.start, token.length, reaTokenTypeToString(token.type));
         }
-        pscalExploreToken(line, at - line_start + 1, at, (int)token.length, reaTokenTypeToString(token.type));
     }
     pscalExploreTokensEnd();
 }
@@ -1389,7 +1401,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             free(src);
             REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
         }
-        if (frontendGetKind() == FRONTEND_KIND_REA) exploreTokens(effective_src);
+        exploreTokens(effective_src);
     }
 
     DiagnosticCapture diagCapture = {
