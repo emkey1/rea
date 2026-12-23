@@ -30,6 +30,7 @@
 #include "compiler/bytecode.h"
 #include "compiler/bytecode_link.h"
 #include "compiler/compiler.h"
+#include "compiler/explore.h"
 #include "backend_ast/builtin.h"
 #include "common/frontend_kind.h"
 #include "rea/builtins/thread.h"
@@ -105,6 +106,25 @@ static void reaInstallSigint(void) {
 #endif
 }
 
+/* The source's tokens, for --explore: the parser takes its own as it goes. */
+static void exploreTokens(const char *source) {
+    ReaLexer lexer;
+    reaInitLexer(&lexer, source);
+    pscalExploreTokensBegin();
+    int line = 1, line_start = 0, seen = 0;
+    for (ReaToken token = reaNextToken(&lexer); token.type != REA_TOKEN_EOF; token = reaNextToken(&lexer)) {
+        int at = (int)(token.start - source);
+        for (; seen < at; seen++) {
+            if (source[seen] == '\n') {
+                line++;
+                line_start = seen + 1;
+            }
+        }
+        pscalExploreToken(line, at - line_start + 1, at, (int)token.length, reaTokenTypeToString(token.type));
+    }
+    pscalExploreTokensEnd();
+}
+
 static const char *const REA_USAGE =
     "Usage: " PSCAL_FRONTEND_USAGE_NAME " <options> <source> [program_parameters...]\n"
     "   Options:\n"
@@ -115,6 +135,8 @@ static const char *const REA_USAGE =
 #endif
     "     --dump-bytecode        Dump compiled bytecode before execution.\n"
     "     --dump-bytecode-only   Dump compiled bytecode and exit (no execution).\n"
+    "     --explore=FILE         Write every step of the compile to FILE as JSON (tokens, trees, bytecode;\n"
+    "                            \"-\" for standard output) and exit (no execution).\n"
     "     --no-run               Compile but skip VM execution.\n"
     "     --dump-ext-builtins    List extended builtin inventory and exit.\n"
     "     --no-cache             Compile fresh; neither read nor write cached bytecode.\n"
@@ -1070,6 +1092,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 #define REA_RETURN(value)                           \
     do {                                            \
         int __rea_rc = (value);                     \
+        pscalExploreClose(__rea_rc == EXIT_SUCCESS); \
         if (reaSymbolStateActive) {                 \
             reaFrontendResetSymbolState();    \
             reaSymbolStateActive = false;           \
@@ -1105,6 +1128,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 #endif
     int verbose_flag = 0;
     int native_flag = 0;
+    const char *explore_out = NULL;
     int build_flag = 0;
     int strict_mode = 0;
     int verbose_compat = 0;
@@ -1193,6 +1217,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         } else if (strcmp(argv[argi], "--dump-bytecode-only") == 0) {
             dump_bytecode_flag = 1;
             dump_bytecode_only_flag = 1;
+        } else if (strncmp(argv[argi], "--explore=", 10) == 0) {
+            explore_out = argv[argi] + 10;
+            no_cache = 1;
         } else if (strcmp(argv[argi], "--no-run") == 0) {
             no_run_flag = 1;
         } else if (strcmp(argv[argi], "--dump-ext-builtins") == 0) {
@@ -1350,6 +1377,15 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     gUppercaseBooleans = 0;
     reaRegisterFrontendBuiltins();
 
+    if (explore_out) {
+        if (!pscalExploreOpen(explore_out, PSCAL_FRONTEND_USAGE_NAME, path, effective_src)) {
+            if (preprocessed_source) free(preprocessed_source);
+            free(src);
+            REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
+        }
+        if (frontendGetKind() == FRONTEND_KIND_REA) exploreTokens(effective_src);
+    }
+
     DiagnosticCapture diagCapture = {
         .enabled = diagnostics_json,
         .saved_stderr_fd = -1,
@@ -1378,7 +1414,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         free(src);
         REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
     }
+    pscalExploreTree("parsed", program);
     reaFrontendPerformSemanticAnalysis(program);
+    if (pascal_semantic_error_count > 0) pscalExploreTree("checked", program);
     if (pascal_semantic_error_count > 0 && !dump_ast_json) {
         diagnosticCaptureEnd(&diagCapture);
         if (diagCapture.enabled) {
@@ -1477,6 +1515,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         // qualified method calls can be resolved to their class-mangled routines.
         if (compilation_ok) {
             annotateTypes(program, NULL, program);
+            pscalExploreTree("checked", program);
             compilerEnableDynamicLocals(1);
             compilation_ok = compileASTToBytecode(program, &chunk);
             compilerEnableDynamicLocals(0);
@@ -1565,6 +1604,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             }
             if (!built) unlink(bundle_out);
             result = built ? INTERPRET_OK : INTERPRET_COMPILE_ERROR;
+        } else if (pscalExploreActive()) {
+            pscalExploreCode(&chunk, procedure_table);
+            result = INTERPRET_OK;
         } else if (dump_bytecode_only_flag || no_run_flag || bundle_written) {
             result = INTERPRET_OK;
         } else {
