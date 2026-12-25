@@ -47,6 +47,11 @@ build/bin/rea path/to/program.rea
 build/bin/rea Examples/rea/base/hello
 ```
 
+Paths in this guide that start with `Examples/` or `Tests/` are in the
+[PSCAL umbrella](https://github.com/emkey1/pscal) checkout. In a clone of
+this repository alone, the examples are under `examples/` and the
+regression suite runs with `tests/run.sh`.
+
 Files in `Examples/rea` are executable scripts with a `#!/usr/bin/env rea` shebang, so they can also be launched directly. Key compiler flags:
 
 - `--dump-ast-json` – emit the parsed AST as JSON and exit.
@@ -60,6 +65,11 @@ Files in `Examples/rea` are executable scripts with a `#!/usr/bin/env rea` sheba
 - `-O0` – turn off the compiler and VM optimizations (debugging, timing comparisons); implies `--no-cache`.
 - `--prune-cache` – remove the cache entries whose source file no longer exists, then exit (`--verbose` lists each one).
 - `--strict` – enable stricter top-level parsing.
+- `--native` – translate the program to C, compile it with the system C compiler and run that (cached in `~/.pscal/native_cache`); the VM if a step fails. Not in the iOS app.
+- `--build [-o OUT]` – as `--bundle`, with the program translated to C and compiled inside.
+- `--deny LIST` – refuse builtins of these effect classes: `io`, `net`, `proc`, `clock`, `random`, `ext`, `sys`, `all`. `--fx-record FILE` / `--fx-replay FILE` record and replay the results of effectful builtins.
+- `--explore=FILE` – write every step of the compile (tokens, trees, bytecode) to FILE as JSON and exit.
+- `--step=FILE`, `--step-from=FILE` – run one stop at a time, writing the VM's state as JSON before each stop and reading how far to go next.
 
 Inside source files, add `trace on` to enable a short instruction trace without CLI options. Combine these tools to isolate compiler and runtime issues quickly.
 
@@ -381,7 +391,7 @@ The scope harness (Section 4.4) provides deeper coverage for modules, closures, 
 
 ### 9.1 Hello World and CLI Utilities
 
-`Examples/rea/base/hello` is the canonical hello-world script. Each example includes a shebang so it can be executed directly after `cmake --install` publishes the interpreter shim.
+`Examples/rea/base/hello` is the canonical hello-world script. Each example includes a shebang so it can be executed directly after `cmake --install` puts `rea` on the `PATH`.
 
 ### 9.2 Object-Oriented Patterns
 
@@ -408,7 +418,7 @@ When touching the implementation in `src/rea`:
 
 ### 10.2 Documenting Language Changes
 
-Extend this guide, the language reference, and the tutorial when adding surface features. Cross-link relevant sections so future contributors can discover updates quickly. Mention new environment variables or flags in release notes (`Docs/RELEASE_NOTES_*.md`).
+Extend this guide, the language reference, and the tutorial when adding surface features. Cross-link relevant sections so future contributors can discover updates quickly. Mention new environment variables or flags in the umbrella's release notes (`RELEASE_NOTES_V.1R*.md`).
 
 ### 10.3 Release Checklist
 
@@ -436,6 +446,11 @@ Before cutting a release candidate:
 - `--prune-cache` – remove cache entries whose source file is gone, then exit.
 - `--strict` – enable stricter top-level parsing.
 - `--no-run` – compile the program without launching the VM.
+- `--native` – translate the program to C, compile it with the system C compiler and run that (cached in `~/.pscal/native_cache`); the VM if a step fails. Not in the iOS app.
+- `--build [-o OUT]` – as `--bundle`, with the program translated to C and compiled inside.
+- `--deny LIST` – refuse builtins of these effect classes: `io`, `net`, `proc`, `clock`, `random`, `ext`, `sys`, `all`. `--fx-record FILE` / `--fx-replay FILE` record and replay the results of effectful builtins.
+- `--explore=FILE` – write every step of the compile (tokens, trees, bytecode) to FILE as JSON and exit.
+- `--step=FILE`, `--step-from=FILE` – run one stop at a time, writing the VM's state as JSON before each stop and reading how far to go next.
 
 ### B. Environment Variables
 

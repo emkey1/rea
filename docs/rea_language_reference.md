@@ -119,6 +119,14 @@ from 1, as in `copy` and `pos`, and are clipped to the string:
 `strdelete(s, pos, n)` removes `n` characters from `pos`. `getenv(name)` reads
 an environment variable and `realtimeclock()` gives the time in seconds.
 
+`SystemInfo()` describes the machine as `key=value` lines: the OS and
+architecture, CPU counts, kinds and speeds, memory, NUMA nodes and GPUs.
+`SystemInfo("cpu.logical")` returns one value as a string, `""` for a key the
+machine does not have, so a program can size its work to the machine. The keys
+are listed in pscal-core's `docs/pscal_vm_builtins.md`, and
+`examples/base/system_info` turns them into a work plan. `--deny sys` refuses
+it.
+
 Shared with Pascal, with Free Pascal's names and meanings:
 
 - `pred(x)`, the value before `x` (as `succ` gives the one after); `frac(x)`,
