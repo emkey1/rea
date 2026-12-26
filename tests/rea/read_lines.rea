@@ -1,0 +1,23 @@
+// readln gives a line as it is, and eof() is about standard input.
+str s;
+int n;
+readln(s);
+writeln("[", s, "]");
+readln(n, s);
+writeln(n);
+writeln("[", s, "]");
+text f;
+assign(f, "/tmp/pscal_rea_readlines.txt");
+rewrite(f);
+while (!eof()) {
+  readln(s);
+  writeln(f, s);
+}
+close(f);
+reset(f);
+while (!eof(f)) {
+  readln(f, s);
+  writeln("[", s, "]");
+}
+close(f);
+erase(f);

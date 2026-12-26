@@ -276,7 +276,9 @@ Passing `--update` regenerates the concrete `.rea` files under `Tests/scope_veri
 
 Rea inherits the PSCAL VM's builtin catalog. Core functions include:
 
-- Text IO: `writeln`, `write`, `readln`, `printf`.
+- Text IO: `writeln`, `write`, `readln`, `printf`. `readln(s)` takes a line as it
+  is, blanks included. `eof()` is true at the end of standard input, and
+  `eof(f)` at the end of a file.
 - String utilities: `length`, `copy`, `pos`, `concat`.
 - Math helpers: `abs`, `sqrt`, `sin`, `cos`, `random`.
 - System calls: `getpid`, `dosExec`, `sleep`.
