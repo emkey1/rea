@@ -1,0 +1,9 @@
+// An integer beside a double is made a double first, whatever the machine's long double is.
+double d = 9007199254740992.0;
+int64 j = 9007199254740993;
+writeln(d - j, " ", j - d, " ", d * 1 - j);
+writeln(d == j, " ", d < j);
+double sum = 0;
+int n;
+for (n = 1; n <= 20; n++) sum = sum + j * n;
+writeln(sum:0:0);

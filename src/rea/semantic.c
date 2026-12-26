@@ -1827,7 +1827,7 @@ static void registerModuleExports(ReaModuleInfo *module) {
                 if (!qualified) break;
                 AST *decl = exp->decl;
                 if (decl && decl->left) {
-                    Value v = evaluateCompileTimeValue(decl->left);
+                    Value v = evaluateConstantDeclaration(decl->left, decl->right ? decl->right->var_type : TYPE_UNKNOWN);
                     if (VALUE_TYPE(v) != TYPE_VOID && VALUE_TYPE(v) != TYPE_UNKNOWN) {
                         insertConstGlobalSymbol(qualified, v);
                         addCompilerConstant(qualified, &v, decl->token ? decl->token->line : 0);
@@ -3077,7 +3077,7 @@ static void collectClasses(AST *node) {
             if (field->type == AST_CONST_DECL) {
                 sym->is_const = true;
                 if (field->left) {
-                    Value v = evaluateCompileTimeValue(field->left);
+                    Value v = evaluateConstantDeclaration(field->left, field->right ? field->right->var_type : TYPE_UNKNOWN);
                     if (VALUE_TYPE(v) != TYPE_VOID && VALUE_TYPE(v) != TYPE_UNKNOWN) {
                         Value *vp = (Value *)calloc(1, sizeof(Value));
                         if (vp) {

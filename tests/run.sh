@@ -617,6 +617,26 @@ rea_str_method_rejects_test() {
     return 1
 }
 
+# A constant has its declared type, so an integer one takes no real value; it used to keep it.
+rea_const_type_rejects_test() {
+    local src out status issues=()
+    src=$(mktemp)
+    for decl in 'const int N = 2.5;' 'const int64 N = 2.0;' 'void f() { const int N = 1.0 / 2; writeln(N); }'; do
+        printf '%s\nwriteln("ran");\n' "$decl" > "$src"
+        set +e
+        out=$("$REA_BIN" --no-cache "$src" 2>&1)
+        status=$?
+        set -e
+        if [ $status -eq 0 ] || [[ "$out" != *"L1: Integer constant 'N' cannot have a real value."* ]]; then
+            issues+=("$decl: expected a refusal, got status $status and: $out")
+        fi
+    done
+    rm -f "$src"
+    [ ${#issues[@]} -eq 0 ] && return 0
+    printf '%s\n' "${issues[@]}"
+    return 1
+}
+
 # There are no exceptions yet: `throw` used to end its function and skip its catch,
 # so every program with one is refused, wherever it stands. A try without a throw runs.
 rea_throw_rejects_test() {
@@ -1288,6 +1308,12 @@ if details=$(rea_str_method_rejects_test); then
     harness_report PASS "rea_str_method_rejects" "s.insert and s.remove are statements with two arguments"
 else
     harness_report FAIL "rea_str_method_rejects" "s.insert and s.remove are statements with two arguments" "$details"
+fi
+
+if details=$(rea_const_type_rejects_test); then
+    harness_report PASS "rea_const_type_rejects" "an integer constant takes no real value"
+else
+    harness_report FAIL "rea_const_type_rejects" "an integer constant takes no real value" "$details"
 fi
 
 if details=$(rea_throw_rejects_test); then

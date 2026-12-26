@@ -297,6 +297,7 @@ static void clearGenericState(ReaParser *p) {
 Value evaluateCompileTimeValue(AST *node); // from compiler/compiler.c
 void freeValue(Value *v);                  // from core/utils.c
 void addCompilerConstant(const char* name, const Value* value, int line); // from compiler/compiler.h
+Value evaluateConstantDeclaration(AST* expr, VarType type);               // from compiler/compiler.h
 static AST *parseExpression(ReaParser *p); // forward for array helpers
 static AST *parseStringLiteralSequence(ReaParser *p);
 static AST *parseWriteArgument(ReaParser *p); // forward
@@ -3723,8 +3724,11 @@ static AST *parseConstDecl(ReaParser *p) {
     } else {
         if (value) setTypeAST(node, value->var_type);
         if (value) {
-            Value v = evaluateCompileTimeValue(value);
-            if (VALUE_TYPE(v) != TYPE_VOID && VALUE_TYPE(v) != TYPE_UNKNOWN) {
+            Value v = evaluateConstantDeclaration(value, vtype);
+            if (isIntlikeType(vtype) && isRealType(VALUE_TYPE(v))) {
+                reaDiagf("L%d: Integer constant '%s' cannot have a real value.\n", nameTok->line, nameTok->value);
+                p->hadError = true;
+            } else if (VALUE_TYPE(v) != TYPE_VOID && VALUE_TYPE(v) != TYPE_UNKNOWN) {
                 if (p->functionDepth == 0) {
                     addCompilerConstant(nameTok->value, &v, nameTok->line);
                 }

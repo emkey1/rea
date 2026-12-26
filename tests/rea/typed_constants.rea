@@ -1,0 +1,32 @@
+// A constant declared double or float is one, also when its value is written as a whole number.
+const double A = 3;
+const float B = -7;
+const double C = A + 1;
+const int64 N = 4;
+const double D = A * 2.5 - 1;
+const double E = 1 / 4.0;
+const double F = 1 / 4; // `/` divides reals, `//` whole numbers, as in any expression
+const G = 7 / 2;
+const int H = 7 / 2;
+class K {
+  const double half = 1;
+  const int count = 4;
+  void show() { writeln(myself.half, " ", myself.half / 2, " ", myself.count); }
+}
+void f() {
+  const double a = 3;
+  const float b = -7;
+  const int n = 4;
+  const double c = n / 8;
+  int cells[7 / 2];
+  writeln(a, " ", a / 2, " ", b, " ", n, " ", c, " ", length(cells));
+}
+writeln(A, " ", A / 2, " ", B, " ", C, " ", N);
+writeln(D, " ", E, " ", F, " ", G, " ", H, " ", 7 / 2);
+f();
+{
+  const double inBlock = 5;
+  writeln(inBlock, " ", inBlock / 2);
+}
+K k = new K();
+k.show();

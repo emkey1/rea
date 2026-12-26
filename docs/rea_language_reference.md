@@ -61,18 +61,21 @@ are 64‑bit doubles.
 ### **Variables and Constants**
 
 Variables must be declared with a type.  Constants use `const` and require a
-compile‑time value.
+compile‑time value.  A constant has its declared type: a `double` one written as
+a whole number is a real, and an `int` one with a real value is an error.
 
 ```rea
 int x;
 const int LIMIT = 10;
+const double STEP = 1 / 4;   // 0.25
 ```
 
 ### **Expressions and Operators**
 
 Rea supports the common arithmetic and comparison operators `+ - * / // % == != <
 <= > >=` plus logical `&&` and `||`, and on integers the bitwise `&`, `|`,
-`^`, `<<` and `>>`.  Assignment forms such as `+=` and `-=` are
+`^`, `<<` and `>>`.  `/` gives a real, also between integers, and `//` divides
+whole numbers.  Assignment forms such as `+=` and `-=` are
 also available.  Operator precedence mirrors that of C.
 
 ### **Statements**
