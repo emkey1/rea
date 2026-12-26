@@ -3586,6 +3586,9 @@ static AST *parseMatch(ReaParser *p) {
 
 static AST *parseThrow(ReaParser *p) {
     int line = p->current.line;
+    // There is no unwinding yet: a throw could only end the function it stands in, and never reach its catch.
+    reaDiagf( "L%d: 'throw' is not supported: it would not reach its 'catch'. Return an error value instead.\n", line);
+    p->hadError = true;
     reaAdvance(p); // consume 'throw'
     AST *expr = parseExpression(p);
     if (p->current.type == REA_TOKEN_SEMICOLON) {

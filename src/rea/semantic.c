@@ -2174,7 +2174,6 @@ static void appendStatementsFromBlock(AST *target, AST *block) {
 
 static AST *desugarMatchNode(AST *match);
 static AST *desugarTryNode(AST *node, VarType currentFunctionType);
-static AST *desugarThrowNode(AST *node, VarType currentFunctionType);
 static AST *desugarNode(AST *node, VarType currentFunctionType);
 static void ensureExceptionGlobals(AST *root);
 
@@ -2381,64 +2380,6 @@ static AST *desugarTryNode(AST *node, VarType currentFunctionType) {
     return result;
 }
 
-static AST *desugarThrowNode(AST *node, VarType currentFunctionType) {
-    if (!node) return NULL;
-    int line = node->i_val;
-    AST *expr = node->left;
-    node->left = NULL;
-
-    AST *result = newASTNode(AST_COMPOUND, NULL);
-
-    AST *setPending = createAssignment(createVarRef("__rea_exc_pending", TYPE_BOOLEAN, NULL, line),
-                                       createBooleanLiteral(true, line),
-                                       line);
-    addChild(result, setPending);
-
-    AST *valueExpr = expr ? expr : createNumberLiteral(0, TYPE_INT64, line);
-    AST *setValue = createAssignment(createVarRef("__rea_exc_value", TYPE_INT64, NULL, line),
-                                     valueExpr,
-                                     line);
-    addChild(result, setValue);
-
-    Token *retTok = newToken(TOKEN_RETURN, "return", line, 0);
-    AST *ret = newASTNode(AST_RETURN, retTok);
-    AST *retValue = NULL;
-    switch (currentFunctionType) {
-        case TYPE_BOOLEAN:
-            retValue = createBooleanLiteral(false, line);
-            break;
-        case TYPE_POINTER: {
-            Token *nilTok = newToken(TOKEN_NIL, "nil", line, 0);
-            AST *nilNode = newASTNode(AST_NIL, nilTok);
-            setTypeAST(nilNode, TYPE_POINTER);
-            retValue = nilNode;
-            break;
-        }
-        case TYPE_INT32:
-        case TYPE_INT16:
-        case TYPE_INT8:
-        case TYPE_UINT64:
-        case TYPE_UINT32:
-        case TYPE_UINT16:
-        case TYPE_UINT8:
-        case TYPE_DOUBLE:
-        case TYPE_LONG_DOUBLE:
-        case TYPE_FLOAT:
-        case TYPE_INT64:
-            retValue = createNumberLiteral(0, currentFunctionType, line);
-            break;
-        default:
-            retValue = NULL;
-            break;
-    }
-    setLeft(ret, retValue);
-    setTypeAST(ret, currentFunctionType);
-    addChild(result, ret);
-
-    free(node);
-    return result;
-}
-
 static AST *desugarNode(AST *node, VarType currentFunctionType) {
     if (!node) return NULL;
 
@@ -2519,9 +2460,6 @@ static AST *desugarNode(AST *node, VarType currentFunctionType) {
     }
     if (node->type == AST_TRY) {
         return desugarTryNode(node, currentFunctionType);
-    }
-    if (node->type == AST_THROW) {
-        return desugarThrowNode(node, currentFunctionType);
     }
     return node;
 }

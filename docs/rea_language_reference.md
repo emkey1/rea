@@ -85,6 +85,9 @@ also available.  Operator precedence mirrors that of C.
 * **`break` / `continue`:** loop control
 * **`return`:** exit a function and optionally yield a value
 
+Rea has no exceptions. `throw` is a compile error: return a value that says what
+went wrong, and let the caller test it.
+
 ### **Functions and Methods**
 
 Functions declare a return type followed by a name and parameter list.  Methods
