@@ -1563,9 +1563,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                 fprintf(stderr, "--- Compiling Main Program AST to Bytecode ---\n");
                 const char* disasm_name = path ? bytecodeDisplayNameForPath(path) : "CompiledChunk";
                 disassembleBytecodeChunk(&chunk, disasm_name, procedure_table);
-                if (dump_bytecode_only_flag) {
-                    _exit(EXIT_SUCCESS);
-                } else if (!no_run_flag) {
+                if (!dump_bytecode_only_flag && !no_run_flag) {
                     fprintf(stderr, "\n--- executing Program with VM ---\n");
                 }
             }
@@ -1580,9 +1578,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         if (dump_bytecode_flag) {
             const char* disasm_name = path ? bytecodeDisplayNameForPath(path) : "CompiledChunk";
             disassembleBytecodeChunk(&chunk, disasm_name, procedure_table);
-            if (dump_bytecode_only_flag) {
-                _exit(EXIT_SUCCESS);
-            } else if (!no_run_flag) {
+            if (!dump_bytecode_only_flag && !no_run_flag) {
                 fprintf(stderr, "\n--- executing Program with VM (cached) ---\n");
             }
         }
