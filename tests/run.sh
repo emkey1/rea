@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS_DIR="$SCRIPT_DIR"
 EX_DIR="$(cd "$SCRIPT_DIR/../examples" && pwd)"
 REA_BIN="${REA_BIN:-$SCRIPT_DIR/../build/rea}"
-RUNNER_PY="$TESTS_DIR/tools/run_with_timeout.py"
+RUNNER="$TESTS_DIR/tools/run_with_timeout.pl"
 TEST_TIMEOUT="${TEST_TIMEOUT:-25}"
 
 . "$TESTS_DIR/tools/harness_utils.sh"
@@ -370,7 +370,7 @@ run_rea_fixture() {
     if [ -f "$disasm_expect" ]; then
         local disasm_stderr=$(mktemp)
         set +e
-        python3 "$RUNNER_PY" --timeout "$TEST_TIMEOUT" "$REA_BIN" --dump-bytecode-only "$src_rel" > /dev/null 2> "$disasm_stderr"
+        perl "$RUNNER" "$TEST_TIMEOUT" "$REA_BIN" --dump-bytecode-only "$src_rel" > /dev/null 2> "$disasm_stderr"
         local disasm_status=$?
         set -e
         normalise_rea_stderr "$disasm_stderr"
@@ -401,7 +401,7 @@ run_rea_fixture() {
     local actual_err=$(mktemp)
 
     if [ "$status" = "PASS" ]; then
-        local -a cmd=(python3 "$RUNNER_PY" --timeout "$TEST_TIMEOUT" "$REA_BIN")
+        local -a cmd=(perl "$RUNNER" "$TEST_TIMEOUT" "$REA_BIN")
         if (( ${#arg_list[@]} )); then
             cmd+=("${arg_list[@]}")
         fi
@@ -477,7 +477,7 @@ run_rea_fixture() {
 rea_hangman_example() {
     local disasm=$(mktemp)
     set +e
-    python3 "$RUNNER_PY" --timeout "$TEST_TIMEOUT" "$REA_BIN" --no-cache --dump-bytecode-only "$EX_DIR/base/hangman5" > /dev/null 2> "$disasm"
+    perl "$RUNNER" "$TEST_TIMEOUT" "$REA_BIN" --no-cache --dump-bytecode-only "$EX_DIR/base/hangman5" > /dev/null 2> "$disasm"
     local status=$?
     set -e
 
@@ -1116,7 +1116,7 @@ rea_cache_roundtrip_test() {
         shift_mtime "$src_dir/$name.rea" -5
         for run in 1 2; do
             set +e
-            (cd "$src_dir" && HOME="$tmp_home" python3 "$RUNNER_PY" --timeout "$TEST_TIMEOUT" \
+            (cd "$src_dir" && HOME="$tmp_home" perl "$RUNNER" "$TEST_TIMEOUT" \
                 "$REA_BIN" --verbose "$name.rea" > "$tmp_home/$name.out$run" 2> "$tmp_home/$name.err$run")
             status=$?
             set -e

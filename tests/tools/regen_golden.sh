@@ -15,7 +15,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REA_BIN="${REA_BIN:-$TESTS_DIR/../build/rea}"
-RUNNER_PY="$TESTS_DIR/tools/run_with_timeout.py"
+RUNNER="$TESTS_DIR/tools/run_with_timeout.pl"
 TEST_TIMEOUT="${TEST_TIMEOUT:-25}"
 
 if [ "${1:-}" = "--bin" ]; then
@@ -54,7 +54,7 @@ for test_name in "$@"; do
 
     if [ -f "$disasm_expect" ]; then
         tmp_err=$(mktemp)
-        (cd "$TESTS_DIR" && python3 "$RUNNER_PY" --timeout "$TEST_TIMEOUT" "$REA_BIN" --dump-bytecode-only "$src_rel" > /dev/null 2> "$tmp_err")
+        (cd "$TESTS_DIR" && perl "$RUNNER" "$TEST_TIMEOUT" "$REA_BIN" --dump-bytecode-only "$src_rel" > /dev/null 2> "$tmp_err")
         normalise_rea_stderr "$tmp_err"
         cp "$tmp_err" "$disasm_expect"
         rm -f "$tmp_err"
@@ -82,7 +82,7 @@ for test_name in "$@"; do
         tmp_out=$(mktemp)
         tmp_err=$(mktemp)
         input_file="$TESTS_DIR/rea/$test_name.in"
-        cmd=(python3 "$RUNNER_PY" --timeout "$TEST_TIMEOUT" "$REA_BIN")
+        cmd=(perl "$RUNNER" "$TEST_TIMEOUT" "$REA_BIN")
         if (( ${#arg_list[@]} )); then
             cmd+=("${arg_list[@]}")
         fi
