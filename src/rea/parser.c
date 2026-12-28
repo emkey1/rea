@@ -1,3 +1,4 @@
+#include "common/stack_guard.h"
 #include "rea/parser.h"
 #include "ast/ast.h"
 #include "core/types.h"
@@ -65,17 +66,36 @@ static ReaToken reaPeekToken2(ReaParser *p) {
  * and LLM repair loops -- nothing to react to). Mirrors aether's
  * g_aetherAstDiagCount backstop (ast_parser.c). */
 static PSCAL_THREAD_LOCAL int g_reaParseDiagCount = 0;
+static PSCAL_THREAD_LOCAL bool g_reaGaveUp = false;
 
 /* stderr diagnostic sink: identical to reaDiagf( ...) but bumps the
  * emitted-diagnostic counter so the silent-failure backstop can tell whether
  * the parse said anything. */
 static int reaDiagf(const char *fmt, ...) {
+    if (g_reaGaveUp) return 0; /* the rest would be about what was not read */
     va_list ap;
     va_start(ap, fmt);
     int r = vfprintf(stderr, fmt, ap);
     va_end(ap);
     g_reaParseDiagCount++;
     return r;
+}
+
+/* An error that ends the parse: only the end of the file follows. */
+static void reaGiveUp(ReaParser *p, int line, const char *why) {
+    reaDiagf("L%d: %s.\n", line > 0 ? line : 1, why);
+    g_reaGaveUp = true;
+    p->hadError = true;
+    p->current.type = REA_TOKEN_EOF;
+    p->current.length = 0;
+    reaInitLexer(&p->lexer, "");
+}
+
+/* Asked by the functions that a program's nesting goes through. */
+static bool reaNestedTooDeeply(ReaParser *p) {
+    if (!pscalStackLow()) return false;
+    reaGiveUp(p, p->current.line, PSCAL_NESTED_TOO_DEEPLY);
+    return true;
 }
 
 static VarType inferReaStringLiteralType(const char *text, size_t len) {
@@ -109,14 +129,14 @@ void reaSetStrictMode(int enable) { g_rea_strict_mode = enable ? 1 : 0; }
 
 // Strict scan for forbidden top-level constructs
 static bool strictScanTop(AST* n) {
-    if (!n) return false;
+    if (!n || astNoRoomFor(n)) return false;
     if ((n->type == AST_VARIABLE && n->token && n->token->value &&
          (strcasecmp(n->token->value, "myself") == 0 ||
           strcasecmp(n->token->value, "my") == 0)) ||
         n->type == AST_RETURN) {
         return true;
     }
-    if (strictScanTop(n->left)) return true;
+    if (strictScanTop(astOwnLeft(n))) return true;
     if (strictScanTop(n->right)) return true;
     if (strictScanTop(n->extra)) return true;
     for (int i = 0; i < n->child_count; i++) {
@@ -371,9 +391,16 @@ static AST *parseArrayType(ReaParser *p, AST *baseType, VarType *vtype_out, bool
             Value v = evaluateCompileTimeValue(dimExpr);
             VarType vt = VALUE_TYPE(v);
             if (vt == TYPE_INT64 || vt == TYPE_INT32 || vt == TYPE_INT16 || vt == TYPE_INT8 || vt == TYPE_UINT64 || vt == TYPE_UINT32 || vt == TYPE_UINT16 || vt == TYPE_UINT8 || vt == TYPE_WORD || vt == TYPE_BYTE || vt == TYPE_INTEGER) {
-                high = (int)VAL_INT(v) - 1;
+                long long size = VAL_INT(v);
+                if (size < 0 || size > INT_MAX) {
+                    reaDiagf( "L%d: an array cannot have %lld elements.\n", line, size);
+                    p->hadError = true;
+                } else {
+                    high = (int)size - 1;
+                }
             } else {
                 reaDiagf( "L%d: Array size must be a constant integer.\n", line);
+                p->hadError = true;
             }
             freeValue(&v);
             freeAST(dimExpr);
@@ -487,7 +514,7 @@ static AST *parseGenericParameterList(ReaParser *p) {
 
 // Helper to rewrite 'continue' statements to 'post; continue' inside for-loop bodies
 static AST *rewriteContinueWithPost(AST *node, AST *postStmt) {
-    if (!node) return NULL;
+    if (!node || astNoRoomFor(node)) return NULL;
     // A continue inside a nested loop belongs to that loop, not to this one.
     // Inner loops are parsed (and an inner `for` lowered to a WHILE, its own
     // continues already given its own post step) before the enclosing `for`
@@ -517,8 +544,10 @@ static AST *rewriteContinueWithPost(AST *node, AST *postStmt) {
     // chain -- semantic's upward walk then can't see the loop variable's decl and
     // reports a bogus "identifier not in scope" whenever the same name is bound
     // anywhere else in the program.
-    node->left = rewriteContinueWithPost(node->left, postStmt);
-    if (node->left) node->left->parent = node;
+    if (astOwnLeft(node)) {
+        node->left = rewriteContinueWithPost(node->left, postStmt);
+        if (node->left) node->left->parent = node;
+    }
     node->right = rewriteContinueWithPost(node->right, postStmt);
     if (node->right) node->right->parent = node;
     node->extra = rewriteContinueWithPost(node->extra, postStmt);
@@ -793,6 +822,7 @@ static VarType tokenTypeToVarType(ReaTokenType t) {
 }
 
 static AST *parseFactor(ReaParser *p) {
+    if (reaNestedTooDeeply(p)) return NULL;
     // Prefix increment/decrement
     if (p->current.type == REA_TOKEN_PLUS_PLUS || p->current.type == REA_TOKEN_MINUS_MINUS) {
         int line = p->current.line;
@@ -965,6 +995,7 @@ static AST *parseFactor(ReaParser *p) {
             node->children = args->children;
             node->child_count = args->child_count;
             node->child_capacity = args->child_capacity;
+            astTakeDepth(node, args);
             for (int i = 0; i < node->child_count; i++) if (node->children[i]) node->children[i]->parent = node;
             args->children = NULL; args->child_count = 0; args->child_capacity = 0;
         }
@@ -1217,6 +1248,7 @@ static AST *parseFactor(ReaParser *p) {
                     call->children = call_args->children;
                     call->child_count = call_args->child_count;
                     call->child_capacity = call_args->child_capacity;
+                    astTakeDepth(call, call_args);
                     for (int i = 0; i < call->child_count; i++) {
                         if (call->children[i]) call->children[i]->parent = call;
                     }
@@ -1245,6 +1277,7 @@ static AST *parseFactor(ReaParser *p) {
                     call->children = call_args->children;
                     call->child_count = call_args->child_count;
                     call->child_capacity = call_args->child_capacity;
+                    astTakeDepth(call, call_args);
                     for (int i = 0; i < call->child_count; i++) {
                         if (call->children[i]) call->children[i]->parent = call;
                     }
@@ -1853,6 +1886,7 @@ static AST *parseConditional(ReaParser *p) {
 }
 
 static AST *parseAssignment(ReaParser *p) {
+    if (reaNestedTooDeeply(p)) return NULL;
     // Highest precedence: handle assignment right-associatively
     AST *left = parseConditional(p);
     if (!left) return NULL;
@@ -2153,7 +2187,7 @@ static bool looksLikeMatchStatement(ReaParser *p) {
 }
 
 static AST *parsePointerParamType(ReaParser *p) {
-    if (p->current.type == REA_TOKEN_EOF) {
+    if (p->current.type == REA_TOKEN_EOF || reaNestedTooDeeply(p)) {
         return NULL;
     }
 
@@ -2273,6 +2307,7 @@ static AST *buildProcPointerType(AST *returnType, AST *paramList) {
             procType->children = paramList->children;
             procType->child_count = paramList->child_count;
             procType->child_capacity = paramList->child_capacity;
+            astTakeDepth(procType, paramList);
             for (int i = 0; i < procType->child_count; i++) {
                 if (procType->children[i]) {
                     procType->children[i]->parent = procType;
@@ -2338,7 +2373,7 @@ static AST *parsePointerVariableAfterName(ReaParser *p, Token *nameTok, AST *bas
  * and purity concerns and belong in a constructor or a `new T { field: value }`
  * initializer. Mirrors aetherFieldDefaultIsConstant (aether FIELD-003). */
 static bool reaFieldDefaultIsConstant(const AST *e) {
-    if (!e) return false;
+    if (!e || astNoRoomFor(e)) return false;
     switch (e->type) {
         case AST_NUMBER:
         case AST_STRING:
@@ -2716,7 +2751,14 @@ static AST *parseFunctionDecl(ReaParser *p, Token *nameTok, AST *typeNode, VarTy
     VarType prevType = p->currentFunctionType;
     int prevDepth = p->functionDepth;
     p->currentFunctionType = vtype;
-    p->functionDepth++;
+    if (++p->functionDepth > MAX_ROUTINE_LEVELS) {
+        char why[80];
+        snprintf(why, sizeof(why), "functions are declared inside one another more than %d deep", MAX_ROUTINE_LEVELS);
+        reaGiveUp(p, nameTok ? nameTok->line : p->current.line, why);
+        p->currentFunctionType = prevType;
+        p->functionDepth = prevDepth;
+        return NULL;
+    }
 
     // If inside a class, mangle function name to ClassName.method
     if (p->currentClassName && nameTok && nameTok->value) {
@@ -2929,6 +2971,7 @@ static AST *parseFunctionDecl(ReaParser *p, Token *nameTok, AST *typeNode, VarTy
         func->children = params->children;
         func->child_count = params->child_count;
         func->child_capacity = params->child_capacity;
+        astTakeDepth(func, params);
         for (int i = 0; i < func->child_count; i++) {
             if (func->children[i]) func->children[i]->parent = func;
         }
@@ -3836,6 +3879,22 @@ static AST *parseTypeAlias(ReaParser *p) {
         reaAdvance(p);
     }
 
+    /* What stands for itself, by way of other aliases or in an array, is no type, and whoever looks for the
+     * type behind it would never arrive. */
+    for (AST *at = aliasType; at && !p->hadError;) {
+        if (at->type == AST_ARRAY_TYPE) {
+            at = at->right;
+        } else if (at->type == AST_TYPE_REFERENCE && at->token && at->token->value) {
+            if (strcasecmp(at->token->value, aliasTok->value) == 0) {
+                reaDiagf( "L%d: type alias '%s' stands for itself.\n", aliasTok->line, aliasTok->value);
+                p->hadError = true;
+            }
+            at = lookupType(at->token->value);
+        } else {
+            break;
+        }
+    }
+
     AST *typeDecl = newASTNode(AST_TYPE_DECL, aliasTok);
     setLeft(typeDecl, aliasType);
     setTypeAST(typeDecl, aliasType->var_type);
@@ -3961,7 +4020,7 @@ static bool isExportableType(ASTNodeType type) {
 }
 
 static void markExported(AST *node) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_COMPOUND || node->type == AST_BLOCK) {
         if (node->left) markExported(node->left);
         if (node->right) markExported(node->right);
@@ -4075,6 +4134,7 @@ static AST *parseModule(ReaParser *p) {
 }
 
 static AST *parseStatement(ReaParser *p) {
+    if (reaNestedTooDeeply(p)) return NULL;
     if (p->current.type == REA_TOKEN_EXPORT) {
         int line = p->current.line;
         reaAdvance(p); // consume 'export'
@@ -4384,7 +4444,7 @@ static AST *reaWrapClassRefInPointer(AST *ref) {
 }
 
 void reaResolveForwardClassRefs(AST *node) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_TYPE_DECL && node->left &&
         node->left->type == AST_RECORD_TYPE &&
         node->token && node->token->value) {
@@ -4415,7 +4475,7 @@ void reaResolveForwardClassRefs(AST *node) {
         /* array of a forward-declared class: elements are references too */
         setRight(node, reaWrapClassRefInPointer(node->right));
     }
-    reaResolveForwardClassRefs(node->left);
+    reaResolveForwardClassRefs(astOwnLeft(node));
     reaResolveForwardClassRefs(node->right);
     reaResolveForwardClassRefs(node->extra);
     for (int i = 0; i < node->child_count; i++) {
@@ -4451,6 +4511,7 @@ static AST *parseReaSource(const char *source) {
     p.genericFrameDepth = 0;
     p.genericFrameCapacity = 0;
     g_reaParseDiagCount = 0; /* count only THIS parse's diagnostics (silent-failure backstop) */
+    g_reaGaveUp = false;
     reaAdvance(&p);
 
     AST *program = newASTNode(AST_PROGRAM, NULL);
@@ -4524,6 +4585,9 @@ static AST *parseReaSource(const char *source) {
             
         }
     }
+
+    int too_deep = p.hadError ? 0 : astTooDeepLine(program);
+    if (too_deep) reaGiveUp(&p, too_deep, PSCAL_NESTED_TOO_DEEPLY);
 
     /* All classes are registered now; give forward-referenced class fields
      * the same pointer semantics backward references get (see helpers above). */

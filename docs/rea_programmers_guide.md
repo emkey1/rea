@@ -332,6 +332,8 @@ int main() {
 }
 ```
 
+A run-time error in a thread ends that thread only: its message is printed, the main program goes on, and the program then ends with status 1.
+
 See `Examples/rea/base/threads` for the full program and additional commentary.
 
 ### 6.2 Async Patterns and External Services

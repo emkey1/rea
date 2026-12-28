@@ -31,7 +31,8 @@
             "node_type": "NUMBER",
             "token": {
                 "type": "HEX_CONST",
-                "value": "1f"
+                "value": "1f",
+                "line": 1
             },
             "var_type_annotated": "INT64",
             "i_val": 0
@@ -43,7 +44,8 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "int"
+                "value": "int",
+                "line": 1
             },
             "var_type_annotated": "INT64"
           }
@@ -54,7 +56,8 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "a"
+                  "value": "a",
+                  "line": 1
               },
               "var_type_annotated": "INT64"
             }

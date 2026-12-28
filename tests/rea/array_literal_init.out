@@ -19,7 +19,8 @@
           "node_type": "FUNCTION_DECL",
           "token": {
               "type": "IDENTIFIER",
-              "value": "main"
+              "value": "main",
+              "line": 1
           },
           "var_type_annotated": "INT64",
           "is_inline": false,
@@ -29,7 +30,8 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "int"
+                "value": "int",
+                "line": 1
             },
             "var_type_annotated": "INT64"
           }
@@ -55,7 +57,8 @@
                       "node_type": "NUMBER",
                       "token": {
                           "type": "INTEGER_CONST",
-                          "value": "1"
+                          "value": "1",
+                          "line": 2
                       },
                       "var_type_annotated": "INT64",
                       "i_val": 0
@@ -65,7 +68,8 @@
                       "node_type": "NUMBER",
                       "token": {
                           "type": "INTEGER_CONST",
-                          "value": "2"
+                          "value": "2",
+                          "line": 2
                       },
                       "var_type_annotated": "INT64",
                       "i_val": 0
@@ -75,7 +79,8 @@
                       "node_type": "NUMBER",
                       "token": {
                           "type": "INTEGER_CONST",
-                          "value": "3"
+                          "value": "3",
+                          "line": 2
                       },
                       "var_type_annotated": "INT64",
                       "i_val": 0
@@ -94,7 +99,8 @@
                     "node_type": "TYPE_IDENTIFIER",
                     "token": {
                         "type": "IDENTIFIER",
-                        "value": "int"
+                        "value": "int",
+                        "line": 2
                     },
                     "var_type_annotated": "INT64"
                   }
@@ -110,7 +116,8 @@
                         "node_type": "NUMBER",
                         "token": {
                             "type": "INTEGER_CONST",
-                            "value": "0"
+                            "value": "0",
+                            "line": 2
                         },
                         "var_type_annotated": "INT64",
                         "i_val": 0
@@ -122,7 +129,8 @@
                         "node_type": "NUMBER",
                         "token": {
                             "type": "INTEGER_CONST",
-                            "value": "2"
+                            "value": "2",
+                            "line": 2
                         },
                         "var_type_annotated": "INT64",
                         "i_val": 2
@@ -138,7 +146,8 @@
                     "node_type": "VARIABLE",
                     "token": {
                         "type": "IDENTIFIER",
-                        "value": "numbers"
+                        "value": "numbers",
+                        "line": 2
                     },
                     "var_type_annotated": "ARRAY"
                   }
@@ -159,18 +168,22 @@
                       "node_type": "STRING",
                       "token": {
                           "type": "STRING_CONST",
-                          "value": "alpha"
+                          "value": "alpha",
+                          "line": 3
                       },
-                      "var_type_annotated": "STRING"
+                      "var_type_annotated": "STRING",
+                      "i_val": 5
                     },
                     {
 
                       "node_type": "STRING",
                       "token": {
                           "type": "STRING_CONST",
-                          "value": "beta"
+                          "value": "beta",
+                          "line": 3
                       },
-                      "var_type_annotated": "STRING"
+                      "var_type_annotated": "STRING",
+                      "i_val": 4
                     }
                   ]
                 }
@@ -186,7 +199,8 @@
                     "node_type": "TYPE_IDENTIFIER",
                     "token": {
                         "type": "IDENTIFIER",
-                        "value": "str"
+                        "value": "str",
+                        "line": 3
                     },
                     "var_type_annotated": "UNICODESTRING"
                   }
@@ -202,7 +216,8 @@
                         "node_type": "NUMBER",
                         "token": {
                             "type": "INTEGER_CONST",
-                            "value": "0"
+                            "value": "0",
+                            "line": 3
                         },
                         "var_type_annotated": "INT64",
                         "i_val": 0
@@ -214,7 +229,8 @@
                         "node_type": "NUMBER",
                         "token": {
                             "type": "INTEGER_CONST",
-                            "value": "1"
+                            "value": "1",
+                            "line": 3
                         },
                         "var_type_annotated": "INT64",
                         "i_val": 1
@@ -230,7 +246,8 @@
                     "node_type": "VARIABLE",
                     "token": {
                         "type": "IDENTIFIER",
-                        "value": "labels"
+                        "value": "labels",
+                        "line": 3
                     },
                     "var_type_annotated": "ARRAY"
                   }
@@ -256,7 +273,8 @@
                         "node_type": "VARIABLE",
                         "token": {
                             "type": "IDENTIFIER",
-                            "value": "numbers"
+                            "value": "numbers",
+                            "line": 4
                         },
                         "var_type_annotated": "ARRAY"
                       }
@@ -267,7 +285,8 @@
                           "node_type": "NUMBER",
                           "token": {
                               "type": "INTEGER_CONST",
-                              "value": "1"
+                              "value": "1",
+                              "line": 4
                           },
                           "var_type_annotated": "INT64",
                           "i_val": 0
@@ -298,7 +317,8 @@
                         "node_type": "VARIABLE",
                         "token": {
                             "type": "IDENTIFIER",
-                            "value": "labels"
+                            "value": "labels",
+                            "line": 5
                         },
                         "var_type_annotated": "ARRAY"
                       }
@@ -309,7 +329,8 @@
                           "node_type": "NUMBER",
                           "token": {
                               "type": "INTEGER_CONST",
-                              "value": "0"
+                              "value": "0",
+                              "line": 5
                           },
                           "var_type_annotated": "INT64",
                           "i_val": 0
@@ -325,7 +346,8 @@
                 "node_type": "RETURN",
                 "token": {
                     "type": "RETURN",
-                    "value": "return"
+                    "value": "return",
+                    "line": 6
                 },
                 "var_type_annotated": "INT64",
                 "left": 
@@ -334,7 +356,8 @@
                   "node_type": "NUMBER",
                   "token": {
                       "type": "INTEGER_CONST",
-                      "value": "0"
+                      "value": "0",
+                      "line": 6
                   },
                   "var_type_annotated": "INT64",
                   "i_val": 0
@@ -359,7 +382,8 @@
           "node_type": "EXPR_STMT",
           "token": {
               "type": "IDENTIFIER",
-              "value": "main"
+              "value": "main",
+              "line": 9
           },
           "var_type_annotated": "VOID",
           "left": 
@@ -368,7 +392,8 @@
             "node_type": "PROCEDURE_CALL",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "main"
+                "value": "main",
+                "line": 9
             },
             "var_type_annotated": "INT64"
           }

@@ -108,7 +108,9 @@ int add(int a, int b) { return a + b; }
 * **Constructors:** a method sharing the class name initializes new objects.
 * **Instantiation:** `new Name(args)` allocates an object and calls the
   constructor.
-* **Inheritance:** `class B extends A { … }` creates a subclass.
+* **Inheritance:** `class B extends A { … }` creates a subclass. A class may have at
+  most 256 classes above it. One that extends itself, directly or by way of
+  others, is an error that names them.
 * **`super`:** accesses the parent class constructor or overridden methods.
 * **Dispatch:** all non‑static methods are virtual and resolved via per‑class
   V‑tables.
@@ -148,6 +150,10 @@ Shared with Pascal, with Free Pascal's names and meanings:
   after `b`.
 - `assert(cond [, message])` ends the program with status 227 and the message
   and line on standard error when `cond` is false.
+- A run-time error in a thread ends that thread only: its message is printed and the
+  main program goes on, and the program then ends with status 1, not 0, unless it
+  calls `halt(n)`. `waitforthread(t)` waits as `join t` does and gives 1 for such a
+  thread, otherwise 0.
 - Threads: `getcurrentthreadid()` (0 in the main thread), `threadswitch()`, and
   atomic steps on an `int` variable that need no mutex:
   `interlockedincrement(n)`, `interlockeddecrement(n)` (the new value),
@@ -209,6 +215,21 @@ this into a full 3D physics demo with per-face colors, depth testing, and
 camera controls. `Examples/rea/sdl/landscape` builds on the same helpers to
 generate a seeded terrain height field and lets you roam it with `IsKeyDown`
 and `GLPerspective` for a first-person view.
+
+### **Limits**
+
+A program that goes beyond one of these gets an error that says so.
+
+* Expressions, statements and functions may stand inside one another as deep as
+  the compiler's stack allows: some thousand levels, never more than 12,000
+  (`the program is nested too deeply`). Functions declared inside one another
+  are limited to 255.
+* A class has at most 256 classes above it.
+* One array holds at most 16,777,216 elements (268,435,456 when they are of type
+  `byte`), arrays inside one another 134,217,728 in all. The size of an array
+  declared as `int a[N]` must be a constant.
+* A constant expression that overflows 64 bits (`Integer overflow in constant
+  expression`) or divides by zero is a compile error.
 
 ### **Example**
 

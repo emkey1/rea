@@ -25,15 +25,18 @@
 
           "node_type": "VAR_DECL",
           "var_type_annotated": "REAL",
+          "var_type_id": 3,
           "left": 
           {
 
             "node_type": "NUMBER",
             "token": {
                 "type": "REAL_CONST",
-                "value": "1e9"
+                "value": "1e9",
+                "line": 1
             },
             "var_type_annotated": "REAL",
+            "var_type_id": 3,
             "i_val": 0
           }
 ,
@@ -43,9 +46,11 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "float"
+                "value": "float",
+                "line": 1
             },
-            "var_type_annotated": "REAL"
+            "var_type_annotated": "REAL",
+            "var_type_id": 3
           }
 ,
           "children": [
@@ -54,9 +59,11 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "big"
+                  "value": "big",
+                  "line": 1
               },
-              "var_type_annotated": "REAL"
+              "var_type_annotated": "REAL",
+              "var_type_id": 3
             }
           ]
         },
@@ -64,15 +71,18 @@
 
           "node_type": "VAR_DECL",
           "var_type_annotated": "REAL",
+          "var_type_id": 3,
           "left": 
           {
 
             "node_type": "NUMBER",
             "token": {
                 "type": "REAL_CONST",
-                "value": "2.5e-3"
+                "value": "2.5e-3",
+                "line": 2
             },
             "var_type_annotated": "REAL",
+            "var_type_id": 3,
             "i_val": 0
           }
 ,
@@ -82,9 +92,11 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "float"
+                "value": "float",
+                "line": 2
             },
-            "var_type_annotated": "REAL"
+            "var_type_annotated": "REAL",
+            "var_type_id": 3
           }
 ,
           "children": [
@@ -93,9 +105,11 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "small"
+                  "value": "small",
+                  "line": 2
               },
-              "var_type_annotated": "REAL"
+              "var_type_annotated": "REAL",
+              "var_type_id": 3
             }
           ]
         },
@@ -103,15 +117,18 @@
 
           "node_type": "VAR_DECL",
           "var_type_annotated": "REAL",
+          "var_type_id": 3,
           "left": 
           {
 
             "node_type": "NUMBER",
             "token": {
                 "type": "REAL_CONST",
-                "value": "3."
+                "value": "3.",
+                "line": 3
             },
             "var_type_annotated": "REAL",
+            "var_type_id": 3,
             "i_val": 0
           }
 ,
@@ -121,9 +138,11 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "float"
+                "value": "float",
+                "line": 3
             },
-            "var_type_annotated": "REAL"
+            "var_type_annotated": "REAL",
+            "var_type_id": 3
           }
 ,
           "children": [
@@ -132,9 +151,11 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "trailingPoint"
+                  "value": "trailingPoint",
+                  "line": 3
               },
-              "var_type_annotated": "REAL"
+              "var_type_annotated": "REAL",
+              "var_type_id": 3
             }
           ]
         },
@@ -142,15 +163,18 @@
 
           "node_type": "VAR_DECL",
           "var_type_annotated": "REAL",
+          "var_type_id": 3,
           "left": 
           {
 
             "node_type": "NUMBER",
             "token": {
                 "type": "REAL_CONST",
-                "value": ".75"
+                "value": ".75",
+                "line": 4
             },
             "var_type_annotated": "REAL",
+            "var_type_id": 3,
             "i_val": 0
           }
 ,
@@ -160,9 +184,11 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "float"
+                "value": "float",
+                "line": 4
             },
-            "var_type_annotated": "REAL"
+            "var_type_annotated": "REAL",
+            "var_type_id": 3
           }
 ,
           "children": [
@@ -171,9 +197,11 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "leadingPoint"
+                  "value": "leadingPoint",
+                  "line": 4
               },
-              "var_type_annotated": "REAL"
+              "var_type_annotated": "REAL",
+              "var_type_id": 3
             }
           ]
         },
@@ -181,15 +209,18 @@
 
           "node_type": "VAR_DECL",
           "var_type_annotated": "REAL",
+          "var_type_id": 3,
           "left": 
           {
 
             "node_type": "NUMBER",
             "token": {
                 "type": "REAL_CONST",
-                "value": "6.e1"
+                "value": "6.e1",
+                "line": 5
             },
             "var_type_annotated": "REAL",
+            "var_type_id": 3,
             "i_val": 0
           }
 ,
@@ -199,9 +230,11 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "float"
+                "value": "float",
+                "line": 5
             },
-            "var_type_annotated": "REAL"
+            "var_type_annotated": "REAL",
+            "var_type_id": 3
           }
 ,
           "children": [
@@ -210,9 +243,11 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "trailingExponent"
+                  "value": "trailingExponent",
+                  "line": 5
               },
-              "var_type_annotated": "REAL"
+              "var_type_annotated": "REAL",
+              "var_type_id": 3
             }
           ]
         }

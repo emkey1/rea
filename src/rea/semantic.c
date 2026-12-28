@@ -13,6 +13,7 @@
 #include "backend_ast/builtin.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
@@ -41,6 +42,8 @@ typedef struct ClassInfo {
     struct ClassInfo *parent; /* Resolved parent pointer */
     HashTable *fields;        /* Field symbol table */
     HashTable *methods;       /* Method symbol table */
+    int line;                 /* Of its declaration */
+    int ancestors;            /* Classes above it; see checkAncestors */
     int vtable_slot_count;    /* Virtual slots this class occupies, inherited included */
     bool vtable_slots_assigned; /* Layout is computed once per class; see assignClassVTableSlots */
 } ClassInfo;
@@ -283,7 +286,7 @@ static PSCAL_THREAD_LOCAL const AST *gNotInScopeUse = NULL;
 /* The first local `name` declared under `node`, spelled exactly so. Nested
  * functions have their own locals. */
 static AST *findLocalNamed(AST *node, const char *name, const AST *root) {
-    if (!node) return NULL;
+    if (!node || astNoRoomFor(node)) return NULL;
     if (node != root && (node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL))
         return NULL;
     if (node->type == AST_VAR_DECL) {
@@ -294,7 +297,7 @@ static AST *findLocalNamed(AST *node, const char *name, const AST *root) {
                 return node;
         }
     }
-    AST *found = findLocalNamed(node->left, name, root);
+    AST *found = findLocalNamed(astOwnLeft(node), name, root);
     if (!found) found = findLocalNamed(node->right, name, root);
     if (!found) found = findLocalNamed(node->extra, name, root);
     for (int i = 0; !found && i < node->child_count; i++)
@@ -1172,50 +1175,13 @@ static AST *findModuleNode(AST *root) {
     return NULL;
 }
 
-static char *readFileContents(const char *path, size_t *outLen) {
-    if (outLen) *outLen = 0;
-    FILE *fp = fopen(path, "rb");
-    if (!fp) {
-        if (frontendIsAether()) {
-            return NULL;
-        }
-        if (noteFailedModulePathOnce(path)) {
-            fprintf(stderr, "Error: unable to open module '%s'.\n", path);
-            pascal_semantic_error_count++;
-        }
-        return NULL;
-    }
-    if (fseek(fp, 0, SEEK_END) != 0) {
-        fclose(fp);
-        fprintf(stderr, "Error: unable to seek module '%s'.\n", path);
+static char *readModule(const char *path) {
+    char *source = pscalReadTextFile(path, NULL);
+    if (!source && !frontendIsAether() && noteFailedModulePathOnce(path)) {
+        fprintf(stderr, "Error: unable to open module '%s': %s.\n", path, strerror(errno));
         pascal_semantic_error_count++;
-        return NULL;
     }
-    long len = ftell(fp);
-    if (len < 0) {
-        fclose(fp);
-        fprintf(stderr, "Error: unable to determine size of module '%s'.\n", path);
-        pascal_semantic_error_count++;
-        return NULL;
-    }
-    rewind(fp);
-    char *buffer = (char*)malloc((size_t)len + 1);
-    if (!buffer) {
-        fclose(fp);
-        fprintf(stderr, "Memory allocation failure loading module '%s'.\n", path);
-        EXIT_FAILURE_HANDLER();
-    }
-    size_t readCount = fread(buffer, 1, (size_t)len, fp);
-    fclose(fp);
-    if (readCount != (size_t)len) {
-        free(buffer);
-        fprintf(stderr, "Error: unable to read module '%s'.\n", path);
-        pascal_semantic_error_count++;
-        return NULL;
-    }
-    buffer[len] = '\0';
-    if (outLen) *outLen = (size_t)len;
-    return buffer;
+    return source;
 }
 
 static bool ensureModuleExportCapacity(ReaModuleInfo *module, int needed) {
@@ -1622,7 +1588,7 @@ static bool findNestedFunctionAround(AST *node, const char *name) {
 }
 
 static void qualifyOwnCalls(AST *node, AST *moduleDecls, const char *moduleName) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_PROCEDURE_CALL && !node->left && node->token && node->token->value &&
         !strchr(node->token->value, '.') &&
         topLevelFunction(moduleDecls, node->token->value) &&
@@ -1635,8 +1601,7 @@ static void qualifyOwnCalls(AST *node, AST *moduleDecls, const char *moduleName)
             node->token->length = strlen(qualified);
         }
     }
-    AST *first = node->child_count > 0 ? node->children[0] : NULL;
-    if (node->left && node->left != first) qualifyOwnCalls(node->left, moduleDecls, moduleName);
+    qualifyOwnCalls(astOwnLeft(node), moduleDecls, moduleName);
     if (node->right) qualifyOwnCalls(node->right, moduleDecls, moduleName);
     if (node->extra) qualifyOwnCalls(node->extra, moduleDecls, moduleName);
     for (int i = 0; i < node->child_count; i++) {
@@ -1690,8 +1655,7 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
         return existing;
     }
 
-    size_t sourceLen = 0;
-    char *source = readFileContents(resolved, &sourceLen);
+    char *source = readModule(resolved);
     if (!source) {
         free(resolved);
         return NULL;
@@ -2382,6 +2346,7 @@ static AST *desugarTryNode(AST *node, VarType currentFunctionType) {
 
 static AST *desugarNode(AST *node, VarType currentFunctionType) {
     if (!node) return NULL;
+    if (astNoRoomFor(node)) return node;
 
     if (node->type == AST_FUNCTION_DECL) {
         VarType retType = node->var_type;
@@ -2433,7 +2398,7 @@ static AST *desugarNode(AST *node, VarType currentFunctionType) {
         return node;
     }
 
-    if (node->left) {
+    if (astOwnLeft(node)) {
         AST *newLeft = desugarNode(node->left, currentFunctionType);
         if (newLeft != node->left) setLeft(node, newLeft);
     }
@@ -2450,6 +2415,7 @@ static AST *desugarNode(AST *node, VarType currentFunctionType) {
         AST *child = node->children[i];
         AST *newChild = desugarNode(child, currentFunctionType);
         if (newChild != child) {
+            if (i == 0 && node->left == child) node->left = newChild;
             node->children[i] = newChild;
             if (newChild) newChild->parent = node;
         }
@@ -2467,11 +2433,11 @@ static AST *desugarNode(AST *node, VarType currentFunctionType) {
 static int declarationLine(AST *decl);
 
 static bool astContainsExceptions(AST *node) {
-    if (!node) return false;
+    if (!node || astNoRoomFor(node)) return false;
     if (node->type == AST_TRY || node->type == AST_THROW) {
         return true;
     }
-    if (astContainsExceptions(node->left)) return true;
+    if (astContainsExceptions(astOwnLeft(node))) return true;
     if (astContainsExceptions(node->right)) return true;
     if (astContainsExceptions(node->extra)) return true;
     for (int i = 0; i < node->child_count; i++) {
@@ -2483,7 +2449,7 @@ static bool astContainsExceptions(AST *node) {
 static AST *findEnclosingCompound(AST *node);
 
 static AST *findVarDeclAnywhere(AST *node, const char *ident, int referenceLine) {
-    if (!node || !ident) return NULL;
+    if (!node || astNoRoomFor(node) || !ident) return NULL;
     if (node->type == AST_VAR_DECL) {
         for (int j = 0; j < node->child_count; j++) {
             AST *nameNode = node->children[j];
@@ -2511,7 +2477,7 @@ static AST *findVarDeclAnywhere(AST *node, const char *ident, int referenceLine)
             return node;
         }
     }
-    AST *res = findVarDeclAnywhere(node->left, ident, referenceLine);
+    AST *res = findVarDeclAnywhere(astOwnLeft(node), ident, referenceLine);
     if (res) return res;
     res = findVarDeclAnywhere(node->right, ident, referenceLine);
     if (res) return res;
@@ -2525,7 +2491,7 @@ static AST *findVarDeclAnywhere(AST *node, const char *ident, int referenceLine)
 }
 
 static bool isDeclarationCompound(AST *node) {
-    if (!node || node->type != AST_COMPOUND || node->i_val != 1) return false;
+    if (!node || astNoRoomFor(node) || node->type != AST_COMPOUND || node->i_val != 1) return false;
     bool hasChild = false;
     for (int i = 0; i < node->child_count; i++) {
         AST *child = node->children[i];
@@ -2543,8 +2509,8 @@ static bool isDeclarationCompound(AST *node) {
 }
 
 static void flattenDeclarationCompounds(AST *node) {
-    if (!node) return;
-    flattenDeclarationCompounds(node->left);
+    if (!node || astNoRoomFor(node)) return;
+    flattenDeclarationCompounds(astOwnLeft(node));
     flattenDeclarationCompounds(node->right);
     flattenDeclarationCompounds(node->extra);
     for (int i = 0; i < node->child_count; i++) {
@@ -2619,7 +2585,7 @@ static void flattenDeclarationCompounds(AST *node) {
 }
 
 static AST *findDeclInCompound(AST *node, const char *ident, int referenceLine) {
-    if (!node || !ident) return NULL;
+    if (!node || astNoRoomFor(node) || !ident) return NULL;
     if (node->type == AST_VAR_DECL) {
         for (int childIdx = 0; childIdx < node->child_count; childIdx++) {
             AST *varNode = node->children[childIdx];
@@ -2816,7 +2782,7 @@ static int declarationLine(AST *decl) {
 }
 
 static bool functionCapturesOuterVisitor(AST *node, AST *func) {
-    if (!node || !func) return false;
+    if (!node || astNoRoomFor(node) || !func) return false;
     if (node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) {
         return false; /* Nested function handled separately */
     }
@@ -2834,7 +2800,7 @@ static bool functionCapturesOuterVisitor(AST *node, AST *func) {
         }
     }
 
-    if (node->left && functionCapturesOuterVisitor(node->left, func)) return true;
+    if (node->left && functionCapturesOuterVisitor(astOwnLeft(node), func)) return true;
     if (node->right && functionCapturesOuterVisitor(node->right, func)) return true;
     if (node->extra && functionCapturesOuterVisitor(node->extra, func)) return true;
     for (int i = 0; i < node->child_count; i++) {
@@ -2850,12 +2816,12 @@ static bool functionCapturesOuter(AST *func) {
 }
 
 static void analyzeClosureCaptures(AST *node) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) {
         bool captures = functionCapturesOuter(node);
         recordClosureCapture(node, captures);
     }
-    if (node->left) analyzeClosureCaptures(node->left);
+    if (node->left) analyzeClosureCaptures(astOwnLeft(node));
     if (node->right) analyzeClosureCaptures(node->right);
     if (node->extra) analyzeClosureCaptures(node->extra);
     for (int i = 0; i < node->child_count; i++) {
@@ -2864,13 +2830,13 @@ static void analyzeClosureCaptures(AST *node) {
 }
 
 static AST *findFunctionInSubtree(AST *node, const char *name) {
-    if (!node || !name) return NULL;
+    if (!node || astNoRoomFor(node) || !name) return NULL;
     if ((node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) &&
         node->token && node->token->value &&
         strcasecmp(node->token->value, name) == 0) {
         return node;
     }
-    AST *found = findFunctionInSubtree(node->left, name);
+    AST *found = findFunctionInSubtree(astOwnLeft(node), name);
     if (found) return found;
     found = findFunctionInSubtree(node->right, name);
     if (found) return found;
@@ -3021,16 +2987,21 @@ static void freeClassTable(void) {
     class_table = NULL;
 }
 
+#define ANCESTORS_UNKNOWN (-1)
+#define ANCESTORS_ON_WALK (-2)
+
 /* ------------------------------------------------------------------------- */
 /*  Class and method collection                                             */
 /* ------------------------------------------------------------------------- */
 
 static void collectClasses(AST *node) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_TYPE_DECL && node->left && node->left->type == AST_RECORD_TYPE && node->token && node->token->value) {
         ClassInfo *ci = (ClassInfo *)calloc(1, sizeof(ClassInfo));
         if (!ci) return;
         ci->name = strdup(node->token->value);
+        ci->line = node->token->line;
+        ci->ancestors = ANCESTORS_UNKNOWN;
         if (node->left->extra && node->left->extra->token && node->left->extra->token->value) {
             ci->parent_name = strdup(node->left->extra->token->value);
         }
@@ -3092,7 +3063,7 @@ static void collectClasses(AST *node) {
         }
         insertClassInfo(ci);
     }
-    if (node->left) collectClasses(node->left);
+    if (node->left) collectClasses(astOwnLeft(node));
     if (node->right) collectClasses(node->right);
     if (node->extra) collectClasses(node->extra);
     for (int i = 0; i < node->child_count; i++) {
@@ -3206,7 +3177,7 @@ static void ensureSelfParam(AST *node, const char *cls) {
 }
 
 static void collectMethods(AST *node) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     HashTable *procTable = ensureProcedureTable();
     (void)procTable;
     if ((node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) && node->token && node->token->value) {
@@ -3474,7 +3445,7 @@ static void collectMethods(AST *node) {
         }
     }
 recurse:
-    if (node->left) collectMethods(node->left);
+    if (node->left) collectMethods(astOwnLeft(node));
     if (node->right) collectMethods(node->right);
     if (node->extra) collectMethods(node->extra);
     for (int i = 0; i < node->child_count; i++) collectMethods(node->children[i]);
@@ -3496,6 +3467,43 @@ static void linkParents(void) {
             s = s->next;
         }
     }
+}
+
+/* Everything below follows a class to its parent and on, so a class that is its own ancestor would
+ * keep it going for ever, and a very long line of ancestors nearly so. Both are errors; returns false
+ * when there is one. Each class is gone through once: a walk up ends at a class whose ancestors are
+ * already counted. */
+static bool checkAncestors(void) {
+    bool ok = true;
+    for (int i = 0; class_table && i < HASHTABLE_SIZE; i++) {
+        for (Symbol *s = class_table->buckets[i]; s; s = s->next) {
+            ClassInfo *first = s->value ? PSCAL_VALUE_PTR(*s->value, ClassInfo) : NULL;
+            ClassInfo *up = first, *last = NULL;
+            int count = -1;
+            for (; up && up->ancestors == ANCESTORS_UNKNOWN; last = up, up = up->parent) {
+                up->ancestors = ANCESTORS_ON_WALK;
+                count++;
+            }
+            if (up && up->ancestors == ANCESTORS_ON_WALK) {
+                if (last == up) reportReaLineError(last->line, "class '%s' extends itself.", last->name);
+                else reportReaLineError(last->line, "class '%s' extends itself, by way of '%s'.", last->name, up->name);
+                pascal_semantic_error_count++;
+                ok = false;
+                last->parent = up = NULL;
+            }
+            if (up) count += up->ancestors + 1;
+            for (up = first; up && up->ancestors == ANCESTORS_ON_WALK; up = up->parent) {
+                up->ancestors = count--;
+                if (up->ancestors == PSCAL_MAX_RECORD_EMBED_DEPTH + 1) {
+                    reportReaLineError(up->line, "class '%s' has more than %d classes above it.", up->name,
+                                       PSCAL_MAX_RECORD_EMBED_DEPTH);
+                    pascal_semantic_error_count++;
+                    ok = false;
+                }
+            }
+        }
+    }
+    return ok;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -3716,6 +3724,15 @@ static void reportUnknownField(int line, const char *field, const char *cls) {
         fprintf(stderr, "hint: '%s' is a method: call it, `x.%s(...)`.\n", field, field);
 }
 
+/* `access` names a field its receiver does not have. It is met again on the way to every field read
+ * from it (`p.nope.a.b`), so it is marked, and only the first time counts. */
+static void noteUnknownField(AST *access, const char *field, const char *cls) {
+    if (access->unknown_field) return;
+    access->unknown_field = true;
+    reportUnknownField(access->token ? access->token->line : 0, field, cls);
+    pascal_semantic_error_count++;
+}
+
 static Symbol *lookupConstMember(ClassInfo *ci, const char *name) {
     Symbol *sym = lookupField(ci, name);
     if (sym && sym->is_const) {
@@ -3778,8 +3795,6 @@ static int assignClassVTableSlots(ClassInfo *ci) {
          * it out against a linked parent. */
         return 0;
     }
-    /* Claim the class before recursing so a malformed cyclic `extends` chain
-     * terminates here; linkParents() does not reject cycles. */
     ci->vtable_slots_assigned = true;
 
     int next = ci->parent ? assignClassVTableSlots(ci->parent) : 0;
@@ -3902,7 +3917,7 @@ static void resolveForwardClassRefsInProcedureTable(void) {
 }
 
 static const char *resolveExprClass(AST *expr, ClassInfo *currentClass) {
-    if (!expr) return NULL;
+    if (!expr || astNoRoomFor(expr)) return NULL;
     switch (expr->type) {
     case AST_VARIABLE: {
         if (!expr->token || !expr->token->value) return NULL;
@@ -3953,17 +3968,20 @@ static const char *resolveExprClass(AST *expr, ClassInfo *currentClass) {
         return NULL;
     }
     case AST_ARRAY_ACCESS:
-        return resolveExprClass(expr->left, currentClass);
     case AST_FIELD_ACCESS: {
+        if (expr->unknown_field) return NULL;
         const char *base = resolveExprClass(expr->left, currentClass);
-        if (!base) return NULL;
+        if (!base) {
+            expr->unknown_field = expr->left && expr->left->unknown_field;
+            return NULL;
+        }
+        if (expr->type == AST_ARRAY_ACCESS) return base;
         ClassInfo *ci = lookupClass(base);
         if (!ci) return NULL;
         const char *fname = expr->right && expr->right->token ? expr->right->token->value : NULL;
         Symbol *fs = lookupField(ci, fname);
         if (!fs) {
-            reportUnknownField(expr && expr->token ? expr->token->line : 0, fname, base);
-            pascal_semantic_error_count++;
+            noteUnknownField(expr, fname, base);
             return NULL;
         }
         if (fs->type_def) {
@@ -3985,7 +4003,7 @@ static const char *resolveExprClass(AST *expr, ClassInfo *currentClass) {
 }
 
 static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
 
     ClassInfo *clsContext = currentClass;
     bool pushedGenericFrame = false;
@@ -4089,14 +4107,15 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     return;
                 }
             }
-            /* The receiver's type is not known yet: under Aether a function may
-             * read a global declared below it (`fn get() -> Int { ret one.v; }`
-             * above `let one: R = ...;`), whose symbol this pass has not reached.
-             * The field name is not a variable, so it was reported as
-             * "identifier 'v' not in scope" (a model tester's battery,
-             * 2026-12-02). Leave it to the compiler, which knows the global's
-             * type; an unknown receiver gets its own error from the left child. */
-            if (!clsName && frontendIsAether()) {
+            /* The receiver's type is not known here: it is a function's result
+             * (`make().x`), or under Aether a function reads a global declared
+             * below it (`fn get() -> Int { ret one.v; }` above `let one: R = ...;`),
+             * whose symbol this pass has not reached. The field name is not a
+             * variable, so it was reported as "identifier 'v' not in scope" (a
+             * model tester's battery, 2026-12-02). Leave it to the compiler, which
+             * knows the type; an unknown receiver gets its own error from the left
+             * child. */
+            if (!clsName) {
                 if (pushedGenericFrame) popGenericFrame();
                 return;
             }
@@ -4402,8 +4421,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             if (ci) {
                 Symbol *fs = lookupField(ci, fname);
                 if (!fs) {
-                    reportUnknownField(node && node->token ? node->token->line : 0, fname, cls);
-                    pascal_semantic_error_count++;
+                    noteUnknownField(node, fname, cls);
                 } else if (fs->is_const && fs->value) {
                     /* Replace field access with constant literal */
                     Value *v = fs->value;
@@ -4883,7 +4901,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
         if (pushedGenericFrame) popGenericFrame();
         return;
     } else if (node->type == AST_ARRAY_ACCESS) {
-        if (node->left) validateNodeInternal(node->left, clsContext);
+        if (node->left) validateNodeInternal(astOwnLeft(node), clsContext);
         for (int i = 0; i < node->child_count; i++) {
             if (node->children[i]) validateNodeInternal(node->children[i], clsContext);
         }
@@ -4938,7 +4956,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
         }
     }
 
-    if (node->left) validateNodeInternal(node->left, recurseContext);
+    if (node->left) validateNodeInternal(astOwnLeft(node), recurseContext);
     if (node->right) validateNodeInternal(node->right, recurseContext);
     if (node->extra) validateNodeInternal(node->extra, recurseContext);
     for (int i = 0; i < node->child_count; i++) validateNodeInternal(node->children[i], recurseContext);
@@ -4971,13 +4989,15 @@ static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings
     collectClasses(root);
     collectMethods(root);
     linkParents();
-    assignVTableSlots();
-    checkOverrides();
-    addInheritedMethodAliases();
-    analyzeClosureCaptures(root);
-    validateNodeInternal(root, NULL);
+    if (checkAncestors()) {
+        assignVTableSlots();
+        checkOverrides();
+        addInheritedMethodAliases();
+        analyzeClosureCaptures(root);
+        validateNodeInternal(root, NULL);
+        refreshProcedureMethodCopies();
+    }
     destroyClosureRegistry();
-    refreshProcedureMethodCopies();
     /* class_table is intentionally NOT freed here: this function runs once
      * per loaded module and once more for the main program within a single
      * compilation, and class/record types declared in a module must remain

@@ -2,6 +2,7 @@
 #include "core/types.h"
 #include "core/utils.h"
 #include "core/globals.h"
+#include "core/type_registry.h"
 #include <strings.h>
 
 #ifdef FRONTEND_REA
@@ -86,8 +87,9 @@ AST* rea_lookupType(const char* name) {
 void rea_insertType(const char* name, AST* typeDef) {
     if (!name || !typeDef) return;
 
-    TypeEntry* entry = (TypeEntry*)malloc(sizeof(TypeEntry));
+    TypeEntry* entry = (TypeEntry*)calloc(1, sizeof(TypeEntry));
     if (!entry) return;
+    entry->levels = typeLevels(typeDef);
     entry->name = strdup(name);
     entry->typeAST = copyAST(typeDef);
     entry->next = type_table;

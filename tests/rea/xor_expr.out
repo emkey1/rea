@@ -31,7 +31,8 @@
             "node_type": "BINARY_OP",
             "token": {
                 "type": "XOR",
-                "value": "^"
+                "value": "^",
+                "line": 1
             },
             "var_type_annotated": "INT64",
             "left": 
@@ -40,7 +41,8 @@
               "node_type": "NUMBER",
               "token": {
                   "type": "INTEGER_CONST",
-                  "value": "5"
+                  "value": "5",
+                  "line": 1
               },
               "var_type_annotated": "INT64",
               "i_val": 0
@@ -52,7 +54,8 @@
               "node_type": "NUMBER",
               "token": {
                   "type": "INTEGER_CONST",
-                  "value": "3"
+                  "value": "3",
+                  "line": 1
               },
               "var_type_annotated": "INT64",
               "i_val": 0
@@ -66,7 +69,8 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "int"
+                "value": "int",
+                "line": 1
             },
             "var_type_annotated": "INT64"
           }
@@ -77,7 +81,8 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "bits"
+                  "value": "bits",
+                  "line": 1
               },
               "var_type_annotated": "INT64"
             }
@@ -93,7 +98,8 @@
             "node_type": "BINARY_OP",
             "token": {
                 "type": "XOR",
-                "value": "xor"
+                "value": "xor",
+                "line": 2
             },
             "var_type_annotated": "BOOLEAN",
             "left": 
@@ -102,9 +108,11 @@
               "node_type": "BOOLEAN",
               "token": {
                   "type": "TRUE",
-                  "value": "true"
+                  "value": "true",
+                  "line": 2
               },
-              "var_type_annotated": "BOOLEAN"
+              "var_type_annotated": "BOOLEAN",
+              "i_val": 1
             }
 ,
             "right": 
@@ -113,7 +121,8 @@
               "node_type": "BOOLEAN",
               "token": {
                   "type": "FALSE",
-                  "value": "false"
+                  "value": "false",
+                  "line": 2
               },
               "var_type_annotated": "BOOLEAN"
             }
@@ -126,7 +135,8 @@
             "node_type": "TYPE_IDENTIFIER",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "bool"
+                "value": "bool",
+                "line": 2
             },
             "var_type_annotated": "BOOLEAN"
           }
@@ -137,7 +147,8 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "flag"
+                  "value": "flag",
+                  "line": 2
               },
               "var_type_annotated": "BOOLEAN"
             }
@@ -148,7 +159,8 @@
           "node_type": "ASSIGN",
           "token": {
               "type": "ASSIGN",
-              "value": "="
+              "value": "=",
+              "line": 3
           },
           "var_type_annotated": "INT64",
           "left": 
@@ -157,7 +169,8 @@
             "node_type": "VARIABLE",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "bits"
+                "value": "bits",
+                "line": 3
             },
             "var_type_annotated": "INT64"
           }
@@ -168,7 +181,8 @@
             "node_type": "BINARY_OP",
             "token": {
                 "type": "XOR",
-                "value": "^"
+                "value": "^",
+                "line": 3
             },
             "var_type_annotated": "INT64",
             "left": 
@@ -177,7 +191,8 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "bits"
+                  "value": "bits",
+                  "line": 3
               },
               "var_type_annotated": "INT64"
             }
@@ -188,7 +203,8 @@
               "node_type": "NUMBER",
               "token": {
                   "type": "INTEGER_CONST",
-                  "value": "2"
+                  "value": "2",
+                  "line": 3
               },
               "var_type_annotated": "INT64",
               "i_val": 0
@@ -202,7 +218,8 @@
           "node_type": "ASSIGN",
           "token": {
               "type": "ASSIGN",
-              "value": "="
+              "value": "=",
+              "line": 4
           },
           "var_type_annotated": "BOOLEAN",
           "left": 
@@ -211,7 +228,8 @@
             "node_type": "VARIABLE",
             "token": {
                 "type": "IDENTIFIER",
-                "value": "flag"
+                "value": "flag",
+                "line": 4
             },
             "var_type_annotated": "BOOLEAN"
           }
@@ -222,7 +240,8 @@
             "node_type": "BINARY_OP",
             "token": {
                 "type": "XOR",
-                "value": "xor"
+                "value": "xor",
+                "line": 4
             },
             "var_type_annotated": "INTEGER",
             "left": 
@@ -231,7 +250,8 @@
               "node_type": "VARIABLE",
               "token": {
                   "type": "IDENTIFIER",
-                  "value": "flag"
+                  "value": "flag",
+                  "line": 4
               },
               "var_type_annotated": "BOOLEAN"
             }
@@ -242,7 +262,8 @@
               "node_type": "BINARY_OP",
               "token": {
                   "type": "EQUAL",
-                  "value": "=="
+                  "value": "==",
+                  "line": 4
               },
               "var_type_annotated": "BOOLEAN",
               "left": 
@@ -251,7 +272,8 @@
                 "node_type": "VARIABLE",
                 "token": {
                     "type": "IDENTIFIER",
-                    "value": "bits"
+                    "value": "bits",
+                    "line": 4
                 },
                 "var_type_annotated": "INT64"
               }
@@ -262,7 +284,8 @@
                 "node_type": "NUMBER",
                 "token": {
                     "type": "INTEGER_CONST",
-                    "value": "4"
+                    "value": "4",
+                    "line": 4
                 },
                 "var_type_annotated": "INT64",
                 "i_val": 0

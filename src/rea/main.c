@@ -78,21 +78,14 @@ static PSCAL_THREAD_LOCAL VM *g_sigint_vm = NULL;
 
 static void reaHandleSigint(int signo) {
     (void)signo;
-    if (g_sigint_vm) {
-        g_sigint_vm->abort_requested = true;
-        g_sigint_vm->exit_requested = true;
-        g_sigint_vm->ended_by_interrupt = true;
-    }
+    vmInterruptFromHandler(g_sigint_vm);
 }
 
 static void reaInstallSigint(void) {
 #if defined(PSCAL_TARGET_IOS)
-    /* iOS owns SIGINT centrally (kept BLOCKED on every thread; a foreground
-     * Ctrl-C is consumed by the tool-runner sigwait catcher -> SIGUSR1 worker
-     * poke -> siglongjmp, plus the VM abort flag the VM polls). Unblocking
-     * SIGINT or installing a competing per-frontend handler here reopened the
-     * race that left SIGINT at SIG_DFL and killed the shell, so this is a
-     * no-op. */
+    /* In the app SIGINT stays blocked on every thread and waits on the program's task, where the VM
+     * finds it. Unblocking it or installing a handler here once left it at SIG_DFL, and it ended the
+     * whole app. */
     (void)reaHandleSigint;
 #else
     sigset_t set;
@@ -1021,11 +1014,11 @@ static bool isUnitListFresh(List* unit_list, time_t cache_mtime) {
 }
 
 static bool importsAreFresh(AST* node, time_t cache_mtime) {
-    if (!node) return true;
+    if (!node || astNoRoomFor(node)) return true;
     if (node->type == AST_USES_CLAUSE && node->unit_list) {
         if (!isUnitListFresh(node->unit_list, cache_mtime)) return false;
     }
-    if (node->left && !importsAreFresh(node->left, cache_mtime)) return false;
+    if (node->left && !importsAreFresh(astOwnLeft(node), cache_mtime)) return false;
     if (node->right && !importsAreFresh(node->right, cache_mtime)) return false;
     if (node->extra && !importsAreFresh(node->extra, cache_mtime)) return false;
     for (int i = 0; i < node->child_count; i++) {
@@ -1041,7 +1034,7 @@ static bool importsAreFresh(AST* node, time_t cache_mtime) {
  * and has been removed, so Rea no longer depends on the Pascal front end.
  */
 static void collectUsesClauses(AST* node, List* out) {
-    if (!node) return;
+    if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_IMPORT && node->token && node->token->value) {
         char *resolved = reaFrontendResolveImportPath(node->token->value);
         if (resolved) {
@@ -1051,7 +1044,7 @@ static void collectUsesClauses(AST* node, List* out) {
             listAppend(out, node->token->value);
         }
     }
-    if (node->left) collectUsesClauses(node->left, out);
+    if (node->left) collectUsesClauses(astOwnLeft(node), out);
     if (node->right) collectUsesClauses(node->right, out);
     if (node->extra) collectUsesClauses(node->extra, out);
     for (int i = 0; i < node->child_count; i++) {
@@ -1118,7 +1111,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 
     const char *initTerm = getenv("PSCAL_INIT_TERM");
     if (initTerm && *initTerm && *initTerm != '0') {
-        vmInitTerminalState();
+        vmInitTerminalState(NULL);
     }
 
     int dump_ast_json = 0;
@@ -1170,30 +1163,29 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         reaRegisterFrontendBuiltins();
         gParamCount = argc > 1 ? argc - 1 : 0;
         gParamValues = argc > 1 ? &argv[1] : NULL;
-        BytecodeChunk chunk;
-        initBytecodeChunk(&chunk);
+        BytecodeChunk* chunk = newBytecodeChunk();
         int status = EXIT_FAILURE;
-        if (pscalBundleLoadChunk(bundle, &chunk)) {
+        if (pscalBundleLoadChunk(bundle, chunk)) {
             /* As a run from source, a run-time error starts "file:line:"; the
              * bundle keeps the source's file name for that. */
-            if (bundle->source_name) setBytecodeChunkSourcePath(&chunk, bundle->source_name);
+            if (bundle->source_name) setBytecodeChunkSourcePath(chunk, bundle->source_name);
             if (bundle->native_size > 0) {
                 char err[512];
-                if (!vmNativeAttachEmbedded(&chunk, bundle->native_data, bundle->native_size, err, sizeof(err))) {
+                if (!vmNativeAttachEmbedded(chunk, bundle->native_data, bundle->native_size, err, sizeof(err))) {
                     fprintf(stderr, "%s: %s; running in the VM.\n", argv[0], err);
                 }
             }
             reaInstallSigint();
-            VM vm;
-            initVM(&vm);
-            g_sigint_vm = &vm;
-            InterpretResult result = interpretBytecode(&vm, &chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
-            g_sigint_vm = NULL;
-            bool interrupted = vmRunWasInterrupted(&vm);
-            freeVM(&vm);
-            status = interrupted ? 128 + SIGINT : (result == INTERPRET_OK ? EXIT_SUCCESS : EXIT_FAILURE);
+            VM *vm = vmNew();
+            if (vm) {
+                g_sigint_vm = vm;
+                InterpretResult result = interpretBytecode(vm, chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
+                g_sigint_vm = NULL;
+                status = vmRunExitStatus(vm, result);
+                vmDelete(vm);
+            }
         }
-        freeBytecodeChunk(&chunk);
+        deleteBytecodeChunk(chunk);
         freeProcedureTable();
         pscalBundleFree(bundle);
         REA_RETURN(vmExitWithCleanup(status));
@@ -1331,27 +1323,11 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         }
     }
     bool bundle_written = false;
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        perror("open");
-        REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
-    }
-    fseek(f, 0, SEEK_END);
-    long len = ftell(f);
-    rewind(f);
-    char *src = (char *)malloc(len + 1);
+    char *src = pscalReadTextFile(path, NULL);
     if (!src) {
-        fclose(f);
+        fprintf(stderr, "%s: %s: %s\n", frontendIsAether() ? "aether" : "rea", path, strerror(errno));
         REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
     }
-    size_t bytes_read = fread(src, 1, len, f);
-    fclose(f);
-    if (bytes_read != (size_t)len) {
-        free(src);
-        fprintf(stderr, "Error reading source file '%s'\n", path);
-        REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
-    }
-    src[len] = '\0';
 
     const char *defines[1] = {NULL};
     int define_count = 0;
@@ -1419,6 +1395,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
 
     if (strict_mode) reaFrontendSetStrictMode(1);
     reaFrontendSemanticSetSourcePath(path);
+    astForgetTooDeep();
     AST *program = reaFrontendParseSource(effective_src);
     if (!program) {
         diagnosticCaptureEnd(&diagCapture);
@@ -1435,7 +1412,8 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     pscalExploreTree("parsed", program);
     reaFrontendPerformSemanticAnalysis(program);
     if (pascal_semantic_error_count > 0) pscalExploreTree("checked", program);
-    if (pascal_semantic_error_count > 0 && !dump_ast_json) {
+    if (pascal_semantic_error_count > 0 || dump_ast_json) {
+        bool has_errors = pascal_semantic_error_count > 0;
         diagnosticCaptureEnd(&diagCapture);
         if (diagCapture.enabled) {
             char *diagText = diagnosticCaptureRead(&diagCapture);
@@ -1443,20 +1421,14 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             free(diagText);
         }
         diagnosticCaptureDispose(&diagCapture);
+        if (dump_ast_json) { // of a program with errors too, but then the exit status says so
+            annotateTypes(program, NULL, program);
+            dumpASTJSON(program, stdout);
+        }
         freeAST(program);
         if (preprocessed_source) free(preprocessed_source);
         free(src);
-        REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
-    }
-    if (dump_ast_json) {
-        diagnosticCaptureEnd(&diagCapture);
-        diagnosticCaptureDispose(&diagCapture);
-        annotateTypes(program, NULL, program);
-        dumpASTJSON(program, stdout);
-        freeAST(program);
-        if (preprocessed_source) free(preprocessed_source);
-        free(src);
-        REA_RETURN(vmExitWithCleanup(EXIT_SUCCESS));
+        REA_RETURN(vmExitWithCleanup(has_errors ? EXIT_FAILURE : EXIT_SUCCESS));
     }
 
     List *dep_files = createList();
@@ -1473,13 +1445,12 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         for (int i = 0; i < dep_count; i++) dep_array[i] = listGet(dep_files, i);
     }
 
-    BytecodeChunk chunk;
-    initBytecodeChunk(&chunk);
-    setBytecodeChunkSourcePath(&chunk, path);
+    BytecodeChunk* chunk = newBytecodeChunk();
+    setBytecodeChunkSourcePath(chunk, path);
     bool used_cache = 0;
     const char* cache_miss_reason = NULL;  // else pscalCacheLastLoadError()
     /* A bundle takes the pre-link chunk a compile produces; a cached one comes back linked. */
-    if (!no_cache && !bundle_out) used_cache = loadBytecodeFromCache(path, kReaCompilerId, argv[0], dep_array, dep_count, &chunk);
+    if (!no_cache && !bundle_out) used_cache = loadBytecodeFromCache(path, kReaCompilerId, argv[0], dep_array, dep_count, chunk);
     if (used_cache) {
 #if defined(__APPLE__)
 #define PSCAL_STAT_SEC(st) ((st).st_mtimespec.tv_sec)
@@ -1491,8 +1462,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         if (!cache_path || stat(cache_path, &cache_stat) != 0 ||
             !importsAreFresh(program, PSCAL_STAT_SEC(cache_stat))) {
             if (cache_path) free(cache_path);
-            freeBytecodeChunk(&chunk);
-            initBytecodeChunk(&chunk);
+            freeBytecodeChunk(chunk);
             used_cache = false;
             cache_miss_reason = "an imported file is newer than the cache entry";
         } else {
@@ -1504,13 +1474,13 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
      * the stale-import reset above), which drops the source path set before
      * the lookup: a cold run then compiled a chunk with no path, and its
      * run-time errors lost their "file:line:" prefix. */
-    if (!used_cache) setBytecodeChunkSourcePath(&chunk, path);
+    if (!used_cache) setBytecodeChunkSourcePath(chunk, path);
     if (verbose_flag && !no_cache && !used_cache) {
         fprintf(stderr, "Cache miss: %s\n", cache_miss_reason ? cache_miss_reason : pscalCacheLastLoadError());
     }
 
     InterpretResult result = INTERPRET_COMPILE_ERROR;
-    bool interrupted = false;
+    int run_status = -1;  // vmRunExitStatus, once the program has run
     bool compilation_ok = true;
     if (!used_cache) {
         int moduleCount = reaFrontendGetLoadedModuleCount();
@@ -1519,7 +1489,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             if (!moduleAST) continue;
             if (frontendIsAether()) compilerSetConstantScope(reaFrontendGetModulePath(i));
             annotateTypes(moduleAST, NULL, moduleAST);
-            if (!compileModuleAST(moduleAST, &chunk)) {
+            if (!compileModuleAST(moduleAST, chunk)) {
                 compilation_ok = false;
                 fprintf(stderr, "Compilation failed while processing module '%s'.\n",
                         reaFrontendGetModuleName(i)
@@ -1535,21 +1505,21 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             annotateTypes(program, NULL, program);
             pscalExploreTree("checked", program);
             compilerEnableDynamicLocals(1);
-            compilation_ok = compileASTToBytecode(program, &chunk);
+            compilation_ok = compileASTToBytecode(program, chunk);
             compilerEnableDynamicLocals(0);
         }
         if (compilation_ok) {
-            finalizeBytecode(&chunk);
-            if (!no_cache) saveBytecodeToCacheWithDependencies(path, kReaCompilerId, dep_array, dep_count, &chunk);
+            finalizeBytecode(chunk);
+            if (!no_cache) saveBytecodeToCacheWithDependencies(path, kReaCompilerId, dep_array, dep_count, chunk);
             if (bundle_out) {
-                bundle_written = pscalBundleWrite(bundle_out, path, &chunk, NULL, 0);
+                bundle_written = pscalBundleWrite(bundle_out, path, chunk, NULL, 0);
                 if (!bundle_written) compilation_ok = false;
             }
             // VM 2.0 Phase 2b (plan §5.7): link AFTER saving to cache, never
             // before -- see compiler.c's compileASTToBytecode() comment.
             // Must also run before the disassembly below.
             char link_err[256];
-            if (!pscalLinkGlobalSlots(&chunk, link_err, sizeof(link_err))) {
+            if (!pscalLinkGlobalSlots(chunk, link_err, sizeof(link_err))) {
                 fprintf(stderr, "Compiler error: failed to link global slots: %s\n", link_err);
                 compilation_ok = false;
             }
@@ -1557,12 +1527,12 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         if (compilation_ok) {
             if (verbose_flag) {
                 fprintf(stderr, "Compilation successful. Bytecode size: %d bytes, Constants: %d\n",
-                        chunk.count, chunk.constants_count);
+                        chunk->count, chunk->constants_count);
             }
             if (dump_bytecode_flag) {
                 fprintf(stderr, "--- Compiling Main Program AST to Bytecode ---\n");
                 const char* disasm_name = path ? bytecodeDisplayNameForPath(path) : "CompiledChunk";
-                disassembleBytecodeChunk(&chunk, disasm_name, procedure_table);
+                disassembleBytecodeChunk(chunk, disasm_name, procedure_table);
                 if (!dump_bytecode_only_flag && !no_run_flag) {
                     fprintf(stderr, "\n--- executing Program with VM ---\n");
                 }
@@ -1573,11 +1543,11 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     } else {
         if (verbose_flag) {
             fprintf(stderr, "Loaded cached bytecode. Bytecode size: %d bytes, Constants: %d\n",
-                    chunk.count, chunk.constants_count);
+                    chunk->count, chunk->constants_count);
         }
         if (dump_bytecode_flag) {
             const char* disasm_name = path ? bytecodeDisplayNameForPath(path) : "CompiledChunk";
-            disassembleBytecodeChunk(&chunk, disasm_name, procedure_table);
+            disassembleBytecodeChunk(chunk, disasm_name, procedure_table);
             if (!dump_bytecode_only_flag && !no_run_flag) {
                 fprintf(stderr, "\n--- executing Program with VM (cached) ---\n");
             }
@@ -1613,13 +1583,13 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             if (gPscalOptDisabled) {
                 fprintf(stderr, "--build: -O0 is not supported yet; use --bundle\n");
             } else {
-                built = vmNativeBuildLibrary(&chunk, procedure_table, verbose_flag != 0, lib, sizeof(lib)) &&
+                built = vmNativeBuildLibrary(chunk, procedure_table, verbose_flag != 0, lib, sizeof(lib)) &&
                         pscalBundleAttachNative(bundle_out, lib);
             }
             if (!built) unlink(bundle_out);
             result = built ? INTERPRET_OK : INTERPRET_COMPILE_ERROR;
         } else if (pscalExploreActive()) {
-            pscalExploreCode(&chunk, procedure_table);
+            pscalExploreCode(chunk, procedure_table);
             result = INTERPRET_OK;
         } else if (dump_bytecode_only_flag || no_run_flag || bundle_written) {
             result = INTERPRET_OK;
@@ -1640,27 +1610,29 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                 armPendingFlush();
             }
             reaInstallSigint();
-            VM vm;
-            initVM(&vm);
-            if (vm_trace_head > 0) vm.trace_head_instructions = vm_trace_head;
-            // Inline trace toggle via comment directives: trace on/off inside source
-            if (!vm_trace_head && ((preprocessed_source && strstr(preprocessed_source, "trace on")) ||
-                                    (src && strstr(src, "trace on")))) {
-                vm.trace_head_instructions = 16;
+            VM *vm = vmNew();
+            result = INTERPRET_RUNTIME_ERROR;
+            if (vm) {
+                if (vm_trace_head > 0) vm->trace_head_instructions = vm_trace_head;
+                // Inline trace toggle via comment directives: trace on/off inside source
+                if (!vm_trace_head && ((preprocessed_source && strstr(preprocessed_source, "trace on")) ||
+                                        (src && strstr(src, "trace on")))) {
+                    vm->trace_head_instructions = 16;
+                }
+                bool step_ready = pscalStepAttach(vm);
+                g_sigint_vm = vm;
+                if (native_flag && !gPscalOptDisabled && vm->trace_head_instructions <= 0) {
+                    vmNativePrepare(chunk, procedure_table, verbose_flag != 0);
+                }
+                result = !step_ready ? INTERPRET_COMPILE_ERROR :
+                    interpretBytecode(vm, chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
+                g_sigint_vm = NULL;
+                run_status = vmRunExitStatus(vm, result);
+                if (vmRunWasInterrupted(vm)) {
+                    result = INTERPRET_OK;                // Ctrl-C: no run-time error to report
+                }
+                vmDelete(vm);
             }
-            bool step_ready = pscalStepAttach(&vm);
-            g_sigint_vm = &vm;
-            if (native_flag && !gPscalOptDisabled && vm.trace_head_instructions <= 0) {
-                vmNativePrepare(&chunk, procedure_table, verbose_flag != 0);
-            }
-            result = !step_ready ? INTERPRET_COMPILE_ERROR :
-                interpretBytecode(&vm, &chunk, globalSymbols, constGlobalSymbols, procedure_table, 0);
-            g_sigint_vm = NULL;
-            interrupted = vmRunWasInterrupted(&vm);   // Ctrl-C: 130, and no runtime-error report
-            if (interrupted) {
-                result = INTERPRET_OK;
-            }
-            freeVM(&vm);
             gPendingRunCapture = NULL;
             if (runtimeDiagCapture.enabled) {
                 diagnosticCaptureEnd(&runtimeDiagCapture);
@@ -1684,14 +1656,14 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     vmSetHaltHook(NULL);
     flushPendingWarnings();
 
-    freeBytecodeChunk(&chunk);
+    deleteBytecodeChunk(chunk);
     freeAST(program);
     freeProcedureTable();
     if (preprocessed_source) free(preprocessed_source);
     free(src);
     free(bundle_default_out);
-    REA_RETURN(vmExitWithCleanup(interrupted ? 128 + SIGINT
-                                             : (result == INTERPRET_OK ? EXIT_SUCCESS : EXIT_FAILURE)));
+    REA_RETURN(vmExitWithCleanup(run_status >= 0 ? run_status
+                                                 : (result == INTERPRET_OK ? EXIT_SUCCESS : EXIT_FAILURE)));
 }
 #undef REA_RETURN
 

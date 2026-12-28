@@ -1154,13 +1154,16 @@ rea_cache_binary_staleness_test() {
     local tmp_home src_dir
     tmp_home=$(mktemp -d)
     src_dir=$(mktemp -d)
+    # A copy: the time of the binary itself matters to every suite that runs beside this one.
+    local binary="$tmp_home/rea"
+    cp -p "$REA_BIN" "$binary"
     cat > "$src_dir/BinaryTest.rea" <<'EOF'
 writeln("first");
 EOF
     shift_mtime "$src_dir/BinaryTest.rea" -5
 
     set +e
-    (cd "$src_dir" && HOME="$tmp_home" "$REA_BIN" --verbose BinaryTest.rea > "$tmp_home/out1" 2> "$tmp_home/err1")
+    (cd "$src_dir" && HOME="$tmp_home" "$binary" --verbose BinaryTest.rea > "$tmp_home/out1" 2> "$tmp_home/err1")
     local status1=$?
     set -e
 
@@ -1170,9 +1173,9 @@ EOF
     elif ! grep -q 'first' "$tmp_home/out1"; then
         issues+=("Initial compile missing expected stdout")
     else
-        shift_mtime "$REA_BIN" 5
+        shift_mtime "$binary" 5
         set +e
-        (cd "$src_dir" && HOME="$tmp_home" "$REA_BIN" --verbose BinaryTest.rea > "$tmp_home/out2" 2> "$tmp_home/err2")
+        (cd "$src_dir" && HOME="$tmp_home" "$binary" --verbose BinaryTest.rea > "$tmp_home/out2" 2> "$tmp_home/err2")
         local status2=$?
         set -e
         if [ $status2 -ne 0 ]; then
