@@ -389,6 +389,7 @@ static AST *parseArrayType(ReaParser *p, AST *baseType, VarType *vtype_out, bool
         int high = -1;
         if (dimExpr) {
             Value v = evaluateCompileTimeValue(dimExpr);
+            if (astTooDeepLine(NULL)) reaGiveUp(p, line, PSCAL_NESTED_TOO_DEEPLY);
             VarType vt = VALUE_TYPE(v);
             if (vt == TYPE_INT64 || vt == TYPE_INT32 || vt == TYPE_INT16 || vt == TYPE_INT8 || vt == TYPE_UINT64 || vt == TYPE_UINT32 || vt == TYPE_UINT16 || vt == TYPE_UINT8 || vt == TYPE_WORD || vt == TYPE_BYTE || vt == TYPE_INTEGER) {
                 long long size = VAL_INT(v);
