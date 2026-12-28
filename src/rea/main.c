@@ -167,6 +167,7 @@ static const char *const REA_USAGE =
     "     --build [-o <out>]     As --bundle, and the program translated to C and compiled with the system\n"
     "                            C compiler goes in too; the executable runs that, with no compiler needed.\n"
     "     --deny LIST            Refuse builtins of these effect classes: io,net,proc,clock,random,ext,sys,all.\n"
+    "     --max-steps N          Stop the program with an error after N VM steps (each thread counts its own).\n"
     "     --fx-record FILE       Record the results of effectful builtins to FILE.\n"
     "     --fx-replay FILE       Replay effectful builtins from a recorded FILE.\n"
     "\n"
@@ -1123,6 +1124,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     int no_run_flag = 0;
     int dump_ext_builtins = 0;
     int vm_trace_head = 0;
+    unsigned long long max_steps = 0;
     int no_cache = 0;
     int prune_cache = 0;
 #ifdef PSCAL_TARGET_IOS
@@ -1269,6 +1271,12 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             diagnostics_toon = 1;
         } else if (strncmp(argv[argi], "--vm-trace-head=", 16) == 0) {
             vm_trace_head = atoi(argv[argi] + 16);
+        } else if (strcmp(argv[argi], "--max-steps") == 0 || strncmp(argv[argi], "--max-steps=", 12) == 0) {
+            const char *steps = argv[argi][11] == '=' ? argv[argi] + 12 : argi + 1 < argc ? argv[++argi] : NULL;
+            if (!vmParseStepLimit(steps, &max_steps)) {
+                fprintf(stderr, "Error: --max-steps needs a whole number above 0, such as --max-steps 100000000.\n");
+                REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
+            }
         } else if (strcmp(argv[argi], "--bundle") == 0) {
             bundle_flag = 1;
         } else if (strcmp(argv[argi], "-o") == 0 && argi + 1 < argc) {
@@ -1620,6 +1628,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                     vm->trace_head_instructions = 16;
                 }
                 bool step_ready = pscalStepAttach(vm);
+                vmSetStepLimit(vm, max_steps);
                 g_sigint_vm = vm;
                 if (native_flag && !gPscalOptDisabled && vm->trace_head_instructions <= 0) {
                     vmNativePrepare(chunk, procedure_table, verbose_flag != 0);
