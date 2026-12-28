@@ -1417,7 +1417,9 @@ else
     harness_report FAIL "rea_module_type_param_void_bare_call" "A Void function's cross-module record parameter type-checks correctly when called as a bare statement" "$details"
 fi
 
-if details=$(rea_cache_binary_staleness_test); then
+if [ "$(LC_ALL=C head -c 2 "$REA_BIN" | tr -d '\0')" = '#!' ]; then
+    harness_report SKIP "rea_cache_binary_staleness" "Binary timestamp invalidates cached bytecode" "a script stands in for the front end, and its time says nothing"
+elif details=$(rea_cache_binary_staleness_test); then
     harness_report PASS "rea_cache_binary_staleness" "Binary timestamp invalidates cached bytecode"
 else
     harness_report FAIL "rea_cache_binary_staleness" "Binary timestamp invalidates cached bytecode" "$details"
