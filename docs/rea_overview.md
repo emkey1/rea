@@ -1,28 +1,29 @@
-# Rea Front End Overview
+# Rea Overview
 
-### Front End
-The experimental Rea front end emits PSCAL AST nodes directly, mirroring the Pascal pipeline so that code can be compiled without a translation layer. It currently handles basic expressions while paving the way for a complete compiler.
+Rea is a small language with classes and a C-like syntax. A program is a text file;
+the `rea` command compiles it to bytecode for the PSCAL virtual machine and runs it.
+This page says what the language has and how it works inside. The other pages:
 
-Numeric literals default to 64-bit integers or doubles to preserve their full range, and the command line offers diagnostic flags such as `--dump-ast-json`, `--dump-bytecode` and `--dump-bytecode-only` to inspect compilation artifacts.
+- [`rea_language_reference.md`](rea_language_reference.md): the whole language, with
+  examples that are run by the tests
+- [`rea_programmers_guide.md`](rea_programmers_guide.md): building, running, testing
+  and finding errors, and how to work on the front end
+- [`rea_tutorial.md`](rea_tutorial.md): a graphics program, explained part by part
 
-### Bytecode Compiler
-Planned work includes building a dedicated lexer and recursive‑descent parser, performing semantic analysis with a class‑aware symbol table, and generating PSCAL bytecode that supports object allocation, field access and virtual method dispatch. Integrating the compiler into the existing build and test infrastructure rounds out the roadmap.
+## The language
 
-### Virtual Machine
-Rea targets the existing PSCAL virtual machine. Dynamic dispatch will rely on per-class V‑tables so that overridden methods are resolved at runtime, extending the VM's call frame and symbol table as needed.
-
-## The Language
-
-Rea is a strongly typed, class‑based language with C‑like tokens. Comments use `//` (or `/* ... */` for multi-line blocks), identifiers are case‑sensitive, and keywords cover data types (`int`, `float`, `str`, `bool`, etc.), class constructs (`class`, `new`, `extends`, `my`, `myself`, `super`), and control flow (`if`, `while`, `for`, `switch`, `break`, `continue`, `return`). Common arithmetic and comparison operators—including integer division via `//`—are supported, and string and character literals follow C conventions with escape sequences.
-
-Primitive types map directly onto VM representations, standardizing on 64‑bit integers and doubles by default. Object‑oriented features include classes with fields and methods, constructors invoked via `new`, dot‑based field and method access, `my`/`myself` and `super` references, single inheritance through `extends`, and dynamic dispatch through V‑tables. Method overloading is deliberately omitted; each method and function must have a unique name. The language has access to the VM's built‑in routines for I/O, math, strings, and threading.
-
-### Example: Simple Counter
 ```rea
 class Counter {
-  int n;
-  void inc() { my.n = my.n + 1; }
-  int set(int v) { my.n = v; return my.n; }
+  int n = 0;
+
+  void inc() {
+    my.n++;
+  }
+
+  int set(int v) {
+    my.n = v;
+    return my.n;
+  }
 }
 
 Counter c = new Counter();
@@ -31,9 +32,48 @@ writeln("c=", c.n);
 c.inc();
 writeln("c=", c.n);
 ```
-Example program demonstrating field assignment and method calls.
 
-For additional examples and the full specification, see `rea_language_reference.md` and the sample programs under `Examples/rea/base` and `Examples/rea/sdl`.
+```text
+c=3
+c=4
+```
+
+- **Types.** Variables, parameters, fields and results have a declared type: whole
+  numbers of 8 to 64 bits, `float` with 64 bits, `str`, `char`, `bool`, arrays, files,
+  memory streams and classes.
+- **Classes** have fields, methods, constants and a constructor. A class may extend one
+  other class; which method runs depends on the object, not on the variable. `my` (or
+  `myself`) is the object itself, `super` the parent.
+- **Functions** may have default values and type parameters, and may stand inside other
+  functions. There is no overloading.
+- **Statements** are those of C, with `match` for choosing by value or condition.
+- **Modules** put exported functions, variables, constants and classes under one name,
+  in files that a program imports with `#import`.
+- **Threads** come with the language: `spawn`, `join` and mutexes.
+- **Built-in functions** of the virtual machine do input and output, mathematics,
+  strings, files, dates, processes, HTTP, JSON and SQLite, and graphics where the build
+  has SDL.
+
+Objects stay in memory until the program calls `dispose` or ends. Names don't depend on
+upper and lower case, but for the names of types.
+
+## How a program is compiled
+
+1. The lexer and a recursive-descent parser turn the source into a tree of the kind
+   that all PSCAL front ends share. There is no translation into another language.
+2. The semantic pass loads the imported modules, finds what each name means, and
+   refuses unknown names, wrong numbers of arguments and members that a class doesn't
+   have.
+3. The compiler in [`pscal-core`](https://github.com/emkey1/pscal-core) turns the tree
+   into bytecode, which is kept in `~/.pscal/bc_cache` until a source file changes.
+4. The virtual machine checks the bytecode, joins common runs of instructions into
+   single ones and runs it. With `--native` or `--build` the program is translated to C
+   and compiled instead.
+
+Every class has a table of its methods. An object carries a pointer to the table of the
+class it was made from, which is how a call finds the method of an extending class.
+
+`--dump-ast-json`, `--dump-bytecode` and `--explore=FILE` show the steps for a program.
 
 ### The Name
 

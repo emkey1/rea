@@ -8,29 +8,33 @@ Offset Line Opcode           Operand  Value / Target (Args)
 0014    | PUSH_IMM_I8         2
 0016    | SET_GSLOT           1 'x'
 0019    2 GET_GSLOT           1 'x'
-0022    | DUP
-0023    3 CONST_1
-0024    2 EQUAL
-0025    | JUMP_IF_FALSE      14 (to 0044)
+0022    3 DUP
+0023    | CONST_1
+0024    | EQUAL
+0025    | JUMP_IF_FALSE       6 (to 0036)
 0030    | POP
-0031    4 CONST_1
-0032    | CONST_1
-0033    | CALL_BUILTIN_PROC   181 'write' (2 args)
-0039    2 JUMP               34 (to 0078)
-0044    | DUP
-0045    6 PUSH_IMM_I8         2
-0047    2 EQUAL
-0048    | JUMP_IF_FALSE      15 (to 0068)
-0053    | POP
-0054    7 CONST_1
-0055    | PUSH_IMM_I8         2
-0057    | CALL_BUILTIN_PROC   181 'write' (2 args)
-0063    2 JUMP               10 (to 0078)
-0068    | POP
-0069   10 CONST_1
-0070    | PUSH_IMM_I8         3
-0072    | CALL_BUILTIN_PROC   181 'write' (2 args)
-0078    0 HALT
+0031    | JUMP               21 (to 0057)
+0036    6 DUP
+0037    | PUSH_IMM_I8         2
+0039    | EQUAL
+0040    | JUMP_IF_FALSE       6 (to 0051)
+0045    | POP
+0046    | JUMP               19 (to 0070)
+0051    2 POP
+0052    | JUMP               27 (to 0084)
+0057    4 CONST_1
+0058    | CONST_1
+0059    | CALL_BUILTIN_PROC   181 'write' (2 args)
+0065    5 JUMP               28 (to 0098)
+0070    7 CONST_1
+0071    | PUSH_IMM_I8         2
+0073    | CALL_BUILTIN_PROC   181 'write' (2 args)
+0079    8 JUMP               14 (to 0098)
+0084   10 CONST_1
+0085    | PUSH_IMM_I8         3
+0087    | CALL_BUILTIN_PROC   181 'write' (2 args)
+0093    | JUMP                0 (to 0098)
+0098    0 HALT
 == End Disassembly: rea/switch_stmt.rea ==
 
 Constants (9):

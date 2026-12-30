@@ -8,38 +8,33 @@ Offset Line Opcode           Operand  Value / Target (Args)
 
 --- Procedure mixedcase.hi (at 0013) ---
 0013    | RETURN
-0014    2 JUMP               26 (to 0045)
+0014    2 JUMP               18 (to 0037)
 
 --- Procedure run (at 0019) ---
 0019    3 RESET_LOCAL         1 (slot)
 0021    | INIT_LOCAL_POINTER    1 (slot)    3 'MixedCase'
-0025    | ALLOC_OBJECT        2 (fields)
+0025    | ALLOC_OBJECT        1 (fields)
 0027    | DUP
 0028    | GET_FIELD_OFFSET    0 (index)
 0030    | GET_GSLOT_ADDRESS    1 'mixedcase_vtable'
 0033    | SET_INDIRECT
-0034    | DUP
-0035    | GET_FIELD_OFFSET    1 (index)
-0037    | PUSH_TYPE_DEFAULT POINTER     5 '__pscal_anon_pointer'
-0041    | SET_INDIRECT
-0042    | SET_LOCAL           1 (slot)
-0044    2 RETURN
-0045    0 CONSTANT            6 'array[0..0] of INTEGER = (13)'
-0047    | DEFINE_GLOBAL_SLOT Slot:1   'mixedcase_vtable' Type:ARRAY Dims:1 [0..0] of INTEGER ('integer')
-0059    | SET_GSLOT           1 'mixedcase_vtable'
-0062    5 CALL_USER_PROC       9 'run' @0019 (0 args)
-0066    0 HALT
+0034    | SET_LOCAL           1 (slot)
+0036    2 RETURN
+0037    0 CONSTANT            5 'array[0..0] of INTEGER = (13)'
+0039    | DEFINE_GLOBAL_SLOT Slot:1   'mixedcase_vtable' Type:ARRAY Dims:1 [0..0] of INTEGER ('integer')
+0051    | SET_GSLOT           1 'mixedcase_vtable'
+0054    5 CALL_USER_PROC       8 'run' @0019 (0 args)
+0058    0 HALT
 == End Disassembly: rea/new_local_vtable.rea ==
 
-Constants (10):
+Constants (9):
   0000: STR   "myself"
   0001: NIL
   0002: STR   ""
   0003: STR   "MixedCase"
   0004: STR   "mixedcase_vtable"
-  0005: STR   "__pscal_anon_pointer"
-  0006: ARRAY array[0..0] of INTEGER = (13)
-  0007: INT   0
-  0008: STR   "integer"
-  0009: STR   "run"
+  0005: ARRAY array[0..0] of INTEGER = (13)
+  0006: INT   0
+  0007: STR   "integer"
+  0008: STR   "run"
 

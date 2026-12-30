@@ -21,41 +21,32 @@ Offset Line Opcode           Operand  Value / Target (Args)
 0035    | GET_LOCAL           1 (slot)
 0037    | CALL_USER_PROC       5 'base.base' @0019 (2 args)
 0041    | RETURN
-0042    3 ALLOC_OBJECT        3 (fields)
+0042    3 ALLOC_OBJECT        2 (fields)
 0044    | DUP
-0045    | GET_FIELD_OFFSET    0 (index)
-0047    | PUSH_TYPE_DEFAULT POINTER     6 '__pscal_anon_pointer'
-0051    | SET_INDIRECT
-0052    | DUP
-0053    | GET_FIELD_OFFSET    1 (index)
-0055    | CONSTANT            7 '0'
-0057    | SET_INDIRECT
-0058    | DUP
-0059    | GET_FIELD_OFFSET    0 (index)
-0061    | PUSH_TYPE_DEFAULT POINTER     6 '__pscal_anon_pointer'
-0065    | SET_INDIRECT
-0066    | DUP
-0067    | PUSH_IMM_I8        42
-0069    | CALL_USER_PROC       9 'child.child' @0033 (2 args)
-0073    | SET_GSLOT           1 'c'
-0076    4 CONST_1
-0077    | GET_GSLOT           1 'c'
-0080    | LOAD_FIELD_VALUE    1 (index)
-0082    | CALL_BUILTIN_PROC   181 'write' (2 args)
-0088    0 HALT
+0045    | GET_FIELD_OFFSET    1 (index)
+0047    | CONSTANT            6 '0'
+0049    | SET_INDIRECT
+0050    | DUP
+0051    | PUSH_IMM_I8        42
+0053    | CALL_USER_PROC       8 'child.child' @0033 (2 args)
+0057    | SET_GSLOT           1 'c'
+0060    4 CONST_1
+0061    | GET_GSLOT           1 'c'
+0064    | LOAD_FIELD_VALUE    1 (index)
+0066    | CALL_BUILTIN_PROC   181 'write' (2 args)
+0072    0 HALT
 == End Disassembly: rea/super_constructor.rea ==
 
-Constants (12):
+Constants (11):
   0000: STR   "myself"
   0001: NIL
   0002: STR   ""
   0003: STR   "c"
   0004: STR   "Child"
   0005: STR   "base.base"
-  0006: STR   "__pscal_anon_pointer"
-  0007: INT64 0
-  0008: INT   42
-  0009: STR   "child.child"
-  0010: INT   1
-  0011: STR   "write"
+  0006: INT64 0
+  0007: INT   42
+  0008: STR   "child.child"
+  0009: INT   1
+  0010: STR   "write"
 

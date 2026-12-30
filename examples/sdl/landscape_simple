@@ -5,7 +5,7 @@
 
 int WindowWidth = 1600;
 int WindowHeight = 1200;
-const int TerrainSize = 128
+const int TerrainSize = 128;
 const int VertexStride = TerrainSize + 1;
 const int VertexCount = VertexStride * VertexStride;
 const float TileScale = 1.2;

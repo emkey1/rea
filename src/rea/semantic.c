@@ -43,6 +43,7 @@ typedef struct ClassInfo {
     HashTable *fields;        /* Field symbol table */
     HashTable *methods;       /* Method symbol table */
     int line;                 /* Of its declaration */
+    const char *path;         /* The file of the module it stands in, NULL for the program's own */
     int ancestors;            /* Classes above it; see checkAncestors */
     int vtable_slot_count;    /* Virtual slots this class occupies, inherited included */
     bool vtable_slots_assigned; /* Layout is computed once per class; see assignClassVTableSlots */
@@ -184,6 +185,9 @@ static PSCAL_THREAD_LOCAL int gMissingImportCount = 0;
 /* Why the last loadModuleRecursive() returned NULL: its file was missing, or
  * it was found and did not compile (Aether words the two apart). */
 static PSCAL_THREAD_LOCAL bool gModuleLoadBroken = false;
+
+/* Rea: a module could not be had. The error is printed, and the rest would only be about what is missing. */
+static PSCAL_THREAD_LOCAL bool gModuleMissing = false;
 /* The `use` being resolved: its line, and the module file it is written in
  * (NULL while the program's own file is read). Aether's import diagnostics
  * name that file. */
@@ -194,6 +198,24 @@ static char *duplicateDirName(const char *path);
 static char *tryResolveFromRepository(const char *relative, bool *out_exists);
 static char *tryResolveRepoLibFromBase(const char *baseDir, const char *relative, bool *out_exists);
 static char *joinPaths(const char *base, const char *relative);
+
+/* `K@3` is a constant of an inner block: see settleNames(). */
+static void dropBlockNumbers(char *text) {
+    for (char *mark; (mark = strstr(text, ".@")) != NULL;) {
+        char *from = mark;
+        while (from > text && (isalnum((unsigned char)from[-1]) || from[-1] == '_')) from--;
+        memmove(from, mark + 2, strlen(mark + 2) + 1);
+    }
+    char *to = text;
+    for (const char *from = text; *from;) {
+        if (*from == '@' && isdigit((unsigned char)from[1])) {
+            for (from++; isdigit((unsigned char)*from);) from++;
+        } else {
+            *to++ = *from++;
+        }
+    }
+    *to = '\0';
+}
 
 static void reportReaLineError(int line, const char *fmt, ...) {
     va_list args;
@@ -211,9 +233,11 @@ static void reportReaLineError(int line, const char *fmt, ...) {
 
     if (frontendIsAether()) {
         code = reaFrontendInferDiagnosticCode(NULL, message);
+    } else {
+        dropBlockNumbers(message);
     }
 
-    if (frontendIsAether() && gImportingModulePath) {
+    if (gImportingModulePath) {
         fprintf(stderr, "%s:%d: ", gImportingModulePath, line);
     } else if (gReaSourcePath && *gReaSourcePath) {
         fprintf(stderr, "%s:%d: ", gReaSourcePath, displayLine);
@@ -347,7 +371,45 @@ static bool printLocalScopeHint(int useLine, const char *ident) {
     return true;
 }
 
+/* The names that Rea's own pass over them has reported as missing, which the checks after it come upon again. */
+typedef struct {
+    char *name;
+    int line;
+} MissingName;
+
+static PSCAL_THREAD_LOCAL MissingName *gMissingNames = NULL;
+static PSCAL_THREAD_LOCAL int gMissingNameCount = 0;
+
+/* Whether it is reported already, on this line; from now on it is. */
+static bool isKnownMissing(int line, const char *name, bool note) {
+    for (int i = 0; i < gMissingNameCount; i++) {
+        if (gMissingNames[i].line == line && strcasecmp(gMissingNames[i].name, name) == 0) return true;
+    }
+    if (!note) return false;
+    MissingName *names = (MissingName *)realloc(gMissingNames, (size_t)(gMissingNameCount + 1) * sizeof(*names));
+    char *copy = strdup(name);
+    if (names) gMissingNames = names;
+    if (names && copy) gMissingNames[gMissingNameCount++] = (MissingName){copy, line};
+    else free(copy);
+    return false;
+}
+
+static void clearMissingNames(void) {
+    while (gMissingNameCount > 0) free(gMissingNames[--gMissingNameCount].name);
+    free(gMissingNames);
+    gMissingNames = NULL;
+}
+
+/* `use` names what isn't declared, or, if `declared` is not 0, only below on that line. */
+static void reportMissingName(int line, const char *name, int declared) {
+    if (isKnownMissing(line, name, true)) return;
+    if (declared > 0) reportReaLineError(line, "identifier '%s' not in scope yet: line %d declares it.", name, declared);
+    else reportReaLineError(line, "identifier '%s' not in scope.", name);
+    pascal_semantic_error_count++;
+}
+
 static void reportReaNotInScope(int line, const char *ident) {
+    if (ident && isKnownMissing(line, ident, false)) return;
     /* A qualified call on an unknown name (`Nowhere.f(1)`) visits its receiver
      * twice, and `i = i + 1` names `i` twice, so the same "identifier 'x' not in
      * scope." was printed twice for one line: two records under
@@ -435,7 +497,7 @@ static void reportReaLineWarning(int line, const char *fmt, ...) {
         code = reaFrontendInferDiagnosticCode("compatibility", message);
     }
 
-    if (frontendIsAether() && gImportingModulePath) {
+    if (gImportingModulePath) {
         fprintf(stderr, "%s:%d: warning: ", gImportingModulePath, line);
     } else if (gReaSourcePath && *gReaSourcePath) {
         fprintf(stderr, "%s:%d: warning: ", gReaSourcePath, displayLine);
@@ -1118,6 +1180,16 @@ static ReaModuleInfo *findModuleByPath(const char *path) {
     return NULL;
 }
 
+/* The functions of a module bear its name, and names don't differ by case. */
+static const ReaModuleInfo *findModuleByName(const char *name) {
+    for (int i = 0; i < gLoadedModuleCount; i++) {
+        if (gLoadedModules[i] && gLoadedModules[i]->name && strcasecmp(gLoadedModules[i]->name, name) == 0) {
+            return gLoadedModules[i];
+        }
+    }
+    return NULL;
+}
+
 static ReaModuleInfo *appendModuleInfo(void) {
     if (gLoadedModuleCount >= gLoadedModuleCapacity) {
         int newCap = gLoadedModuleCapacity ? gLoadedModuleCapacity * 2 : 4;
@@ -1178,11 +1250,14 @@ static AST *findModuleNode(AST *root) {
 static char *readModule(const char *path) {
     char *source = pscalReadTextFile(path, NULL);
     if (!source && !frontendIsAether() && noteFailedModulePathOnce(path)) {
-        fprintf(stderr, "Error: unable to open module '%s': %s.\n", path, strerror(errno));
+        reportReaLineError(gImportLine, "unable to open module '%s': %s.", path, strerror(errno));
         pascal_semantic_error_count++;
     }
     return source;
 }
+
+static bool becomeConstant(AST *node, const AST *decl);
+static bool standsIn(const AST *node, const AST *around);
 
 static bool ensureModuleExportCapacity(ReaModuleInfo *module, int needed) {
     if (!module) return false;
@@ -1345,9 +1420,7 @@ static Symbol *ensureModuleProcedureSymbol(ReaModuleInfo *module, AST *decl) {
     return sym;
 }
 
-static void registerModuleInternalProcedures(ReaModuleInfo *module) {
-    if (!module || !module->module_node) return;
-    AST *decls = getDeclsCompound(module->module_node);
+static void registerProceduresAmong(ReaModuleInfo *module, AST *decls) {
     if (!decls) return;
     for (int i = 0; i < decls->child_count; i++) {
         AST *decl = decls->children[i];
@@ -1356,6 +1429,10 @@ static void registerModuleInternalProcedures(ReaModuleInfo *module) {
             ensureModuleProcedureSymbol(module, decl);
         }
     }
+}
+
+static void registerModuleInternalProcedures(ReaModuleInfo *module) {
+    if (module && module->module_node) registerProceduresAmong(module, getDeclsCompound(module->module_node));
 }
 
 static ReaModuleExport *findModuleExport(const ReaModuleInfo *module, const char *name) {
@@ -1410,14 +1487,16 @@ static void reportAmbiguousExport(int line, const char *name) {
  * false, and nothing more is printed. */
 static void reportNotExported(int line, const ReaModuleInfo *module, const char *member) {
     pascal_semantic_error_count++;
-    if (module && module->in_progress) return;
     const char *modName = module && module->name ? module->name : "(unknown)";
-    if (!frontendIsAether()) {
-        fprintf(stderr, "L%d: '%s' is not exported from module '%s'.\n", line, member, modName);
+    if (module && module->in_progress) {
+        // Its own code names it: what stands in it is known
+        if (gImportingModulePath && module->path && strcmp(module->path, gImportingModulePath) == 0) {
+            reportReaLineError(line, "identifier '%s.%s' not in scope.", modName, member);
+        }
         return;
     }
     reportReaLineError(line, "'%s' is not exported from module '%s'.", member, modName);
-    if (module && module->export_count > 0) {
+    if (frontendIsAether() && module && module->export_count > 0) {
         char names[256];
         size_t used = 0;
         names[0] = '\0';
@@ -1453,8 +1532,9 @@ static AST *findGlobalFunctionDecl(const char *name) {
          * block) is otherwise invisible to this scan. That leaves callDecl
          * NULL and falls through to the bare-name procedure_table lookup,
          * which only knows the module-qualified name ("Module.func") and
-         * reports a false "identifier not in scope". */
-        if (child->type == AST_MODULE) {
+         * reports a false "identifier not in scope". (Rea's module has given
+         * its own calls their full names by now, and nobody else gets them bare.) */
+        if (child->type == AST_MODULE && frontendIsAether()) {
             AST *moduleDecls = getDeclsCompound(child);
             if (!moduleDecls) continue;
             for (int j = 0; j < moduleDecls->child_count; j++) {
@@ -1472,9 +1552,11 @@ static AST *findGlobalFunctionDecl(const char *name) {
 static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings);
 static ReaModuleInfo *loadModuleRecursive(const char *path);
 static AST *findFunctionInSubtree(AST *node, const char *name);
-static AST *ownModuleFunction(const ReaModuleInfo *module, const char *name);
+static AST *ownModuleFunction(const ReaModuleInfo *module, const char *name, const AST *call);
 static void registerModuleExports(ReaModuleInfo *module);
 static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings);
+static void flattenDeclarationCompounds(AST *node);
+static void settleNamesOf(AST *root, ReaModuleBindingList *imports);
 
 static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
     if (!decls || !bindings) return;
@@ -1523,6 +1605,8 @@ static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
                         gMissingImportBroken[gMissingImportCount] = gModuleLoadBroken;
                         gMissingImports[gMissingImportCount++] = reaDupString(path);
                     }
+                } else {
+                    gModuleMissing = true;
                 }
                 continue;
             }
@@ -1544,7 +1628,10 @@ static void collectImportBindings(AST *decls, ReaModuleBindingList *bindings) {
                 const char *path = (const char *)listGet(child->unit_list, j);
                 if (!path || !*path) continue;
                 ReaModuleInfo *mod = loadModuleRecursive(path);
-                if (!mod) continue;
+                if (!mod) {
+                    gModuleMissing = !frontendIsAether();
+                    continue;
+                }
                 if (mod->name) {
                     addBinding(bindings, mod->name, mod, 0, true);
                 }
@@ -1568,8 +1655,16 @@ static AST *topLevelFunction(AST *decls, const char *name) {
     return NULL;
 }
 
-static AST *ownModuleFunction(const ReaModuleInfo *module, const char *name) {
-    return module ? topLevelFunction(getDeclsCompound(module->module_node), name) : NULL;
+static bool standsIn(const AST *node, const AST *around) {
+    while (node && node != around) node = node->parent;
+    return node != NULL;
+}
+
+/* The module's function for a call in the module itself, which may name what it keeps to itself. */
+static AST *ownModuleFunction(const ReaModuleInfo *module, const char *name, const AST *call) {
+    if (!module || (!module->in_progress && !standsIn(call, module->module_node))) return NULL;
+    // `@help` stands beside the module in its file: see declareOutside()
+    return topLevelFunction(getDeclsCompound(name && *name == '@' ? module->ast : module->module_node), name);
 }
 
 /* Inside a module a bare call was looked up among the functions of the main
@@ -1607,6 +1702,27 @@ static void qualifyOwnCalls(AST *node, AST *moduleDecls, const char *moduleName)
     for (int i = 0; i < node->child_count; i++) {
         qualifyOwnCalls(node->children[i], moduleDecls, moduleName);
     }
+}
+
+/* The module that stands in the program's own file, as in a library's that has a main() to try it: what stands
+ * beside it uses it like one that is imported. It is compiled with the program, of whose tree it is a part. */
+static ReaModuleInfo *noteOwnModule(AST *program, ReaModuleBindingList *bindings) {
+    AST *module = findModuleNode(program);
+    if (!module || !module->token || !module->token->value) return NULL;
+    const ReaModuleInfo *namesake = findModuleByName(module->token->value);
+    if (namesake) {
+        reportReaLineError(module->token->line, "module '%s' is declared twice: '%s' has it already.",
+                           module->token->value, namesake->path);
+        pascal_semantic_error_count++;
+        gModuleMissing = true;
+        return NULL;
+    }
+    ReaModuleInfo *info = appendModuleInfo();
+    info->name = reaDupString(module->token->value);
+    info->module_node = module;
+    collectModuleExports(info);
+    addBinding(bindings, info->name, info, 0, true);
+    return info;
 }
 
 /* Modules are compiled in the order of gLoadedModules, and a module enters it
@@ -1648,7 +1764,8 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
                                    "module cannot `use` a module that uses it.",
                                    path);
             } else {
-                fprintf(stderr, "Cyclic module dependency detected involving '%s'.\n", existing->path ? existing->path : path);
+                reportReaLineError(gImportLine, "Cyclic module dependency detected involving '%s'.",
+                                   existing->path ? existing->path : path);
             }
             pascal_semantic_error_count++;
         }
@@ -1664,15 +1781,17 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
     int was_parsing_library = reaFrontendIsParsingLibraryFile();
     reaFrontendSetParsingLibraryFile(1);
     const char *previousReportPath = reaFrontendSwapReportPath(resolved);
-    char *previousConstants = frontendIsAether() ? reaDupString(compilerGetConstantScope()) : NULL;
-    if (frontendIsAether()) compilerSetConstantScope(resolved);
+    char *previousConstants = compilerGetConstantScope() ? reaDupString(compilerGetConstantScope()) : NULL;
+    compilerSetConstantScope(resolved);
     AST *ast = reaFrontendParseSource(source);
     reaFrontendSwapReportPath(previousReportPath);
     reaFrontendSetParsingLibraryFile(was_parsing_library);
     if (!ast) {
-        if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+        compilerSetConstantScope(previousConstants);
         free(previousConstants);
         gModuleLoadBroken = true;
+        // Its errors are printed. Aether goes on: what the program needs of the module will be missing.
+        if (!frontendIsAether()) pascal_semantic_error_count++;
         free(source);
         free(resolved);
         return NULL;
@@ -1680,7 +1799,7 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
 
     if (!verifyASTLinks(ast, NULL)) {
         fprintf(stderr, "AST verification failed while parsing module '%s'.\n", resolved);
-        if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+        compilerSetConstantScope(previousConstants);
         free(previousConstants);
         pascal_semantic_error_count++;
         gModuleLoadBroken = true;
@@ -1690,6 +1809,7 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
         return NULL;
     }
 
+    if (!frontendIsAether()) flattenDeclarationCompounds(ast);
     annotateTypes(ast, NULL, ast);
 
     AST *moduleNode = findModuleNode(ast);
@@ -1698,12 +1818,25 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
             fprintf(stderr, "%s:1: [IMP-001] module file '%s' has no `mod Name { ... }` block: a "
                             "module wraps its exports in one.\n", resolved, path);
         } else {
-            fprintf(stderr, "Module file '%s' does not contain a module declaration.\n", resolved);
+            reportReaLineError(gImportLine, "module file '%s' does not contain a module declaration.", resolved);
         }
-        if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+        compilerSetConstantScope(previousConstants);
         free(previousConstants);
         pascal_semantic_error_count++;
         gModuleLoadBroken = true;
+        freeAST(ast);
+        free(source);
+        free(resolved);
+        return NULL;
+    }
+
+    const ReaModuleInfo *namesake = frontendIsAether() ? NULL : findModuleByName(moduleNode->token->value);
+    if (namesake) {
+        reportReaLineError(gImportLine, "'%s' declares module '%s', which '%s' has already.", resolved,
+                           moduleNode->token->value, namesake->path ? namesake->path : "this program");
+        compilerSetConstantScope(previousConstants);
+        free(previousConstants);
+        pascal_semantic_error_count++;
         freeAST(ast);
         free(source);
         free(resolved);
@@ -1736,9 +1869,19 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
     gImportingModulePath = importingModulePath;
 
     collectModuleExports(info);
+    if (!frontendIsAether() && !gModuleMissing) {
+        // What stands beside the module in its file uses it like an importer
+        addBinding(&moduleBindings, info->name, info, 0, true);
+        const char *importerPath = reaFrontendSwapReportPath(info->path);
+        gImportingModulePath = info->path;
+        settleNamesOf(ast, &moduleBindings);
+        gImportingModulePath = importingModulePath;
+        reaFrontendSwapReportPath(importerPath);
+    }
 
     registerModuleInternalProcedures(info);
     if (frontendIsAether()) qualifyOwnCalls(decls, decls, info->name);
+    else registerProceduresAmong(info, programDecls);
 
     /* Self-binding: a module's own body may call one of its exports through
      * its own qualified name (e.g. `Util.helperOne(x)` from inside `mod Util`),
@@ -1753,11 +1896,11 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
 
     /* An error in the module's body named the main program's file, with the
      * module's line ("program.aether:3" for m.aether:3). */
-    const char *importerReportPath = frontendIsAether() ? reaFrontendSwapReportPath(info->path) : NULL;
-    if (frontendIsAether()) gImportingModulePath = info->path;
-    analyzeProgramWithBindings(ast, &moduleBindings);
+    const char *importerReportPath = reaFrontendSwapReportPath(info->path);
+    gImportingModulePath = info->path;
+    if (!gModuleMissing) analyzeProgramWithBindings(ast, &moduleBindings);
     gImportingModulePath = importingModulePath;
-    if (frontendIsAether()) reaFrontendSwapReportPath(importerReportPath);
+    reaFrontendSwapReportPath(importerReportPath);
     if (pushed_dir) {
         popModuleDir();
     }
@@ -1766,8 +1909,8 @@ static ReaModuleInfo *loadModuleRecursive(const char *path) {
     info->in_progress = false;
 
     registerModuleExports(info);
-    if (frontendIsAether()) moveModuleInfoLast(info);
-    if (frontendIsAether()) compilerSetConstantScope(previousConstants);
+    moveModuleInfoLast(info);
+    compilerSetConstantScope(previousConstants);
     free(previousConstants);
 
     freeBindingList(&moduleBindings);
@@ -1823,13 +1966,24 @@ static void registerModuleExports(ReaModuleInfo *module) {
     }
 }
 
-static ReaModuleInfo *moduleFromExpression(AST *expr) {
-    if (!expr) return NULL;
-    if (expr->type == AST_VARIABLE && expr->token && expr->token->value) {
-        ReaModuleBinding *binding = findActiveBinding(expr->token->value);
-        if (binding) return binding->module;
+/* The module whose `member` is meant by `expr.member`. There may be a variable of that name as well, since
+ * names don't differ by case: `T.make()` and `t.size()`. The spelling says then which it is, or else the member. */
+static ReaModuleInfo *moduleFromExpression(AST *expr, const char *member) {
+    if (!expr || expr->type != AST_VARIABLE || !expr->token || !expr->token->value) return NULL;
+    const char *name = expr->token->value;
+    ReaModuleBinding *binding = findActiveBinding(name);
+    if (!binding) return NULL;
+    AST *decl = frontendIsAether() ? NULL : findStaticDeclarationInAST(name, expr, gProgramRoot);
+    if (decl && (decl->type == AST_VAR_DECL || decl->type == AST_CONST_DECL)) {
+        const char *variable = decl->type == AST_CONST_DECL ? decl->token->value : name;
+        for (int i = 0; decl->type == AST_VAR_DECL && i < decl->child_count; i++) {
+            const AST *var = decl->children[i];
+            if (var && var->token && strcasecmp(var->token->value, name) == 0) variable = var->token->value;
+        }
+        bool asModule = strcmp(binding->alias, name) == 0, asVariable = strcmp(variable, name) == 0;
+        if (asModule != asVariable ? asVariable : !findModuleExport(binding->module, member)) return NULL;
     }
-    return NULL;
+    return binding->module;
 }
 
 static void convertFieldAccessToVariable(AST *node, const char *qualifiedName, VarType type, AST *typeDef) {
@@ -1854,11 +2008,7 @@ static void convertFieldAccessToVariable(AST *node, const char *qualifiedName, V
     node->type = AST_VARIABLE;
     node->token = newToken(TOKEN_IDENTIFIER, qualifiedName, line, 0);
     node->var_type = type;
-    if (node->type_def) {
-        freeAST(node->type_def);
-        node->type_def = NULL;
-    }
-    node->type_def = typeDef ? copyAST(typeDef) : NULL;
+    node->type_def = typeDef ? copyAST(typeDef) : NULL; /* the one before is often a declaration's own, never ours to free */
     node->child_count = 0;
     if (node->children) {
         free(node->children);
@@ -1868,15 +2018,35 @@ static void convertFieldAccessToVariable(AST *node, const char *qualifiedName, V
 }
 
 /* `K = 5;` on a const, here or in a module. */
+/* Whether the call changes the variable given as its argument `index`, as inc() and val() do. */
+static bool callChangesArgument(const AST *call, int index) {
+    const char *name = call->token ? call->token->value : NULL;
+    char lowered[MAX_SYMBOL_LENGTH];
+    if (!name || frontendIsAether() || !isBuiltin(name)) return false;
+    snprintf(lowered, sizeof(lowered), "%s", name);
+    toLowerString(lowered);
+    return !lookupProcedure(lowered) && builtinChangesArgument(name, index, call->child_count, call->children[index]);
+}
+
+/* Whether an assignment or a routine changes what `node` names, or an element of it. */
+static bool isChanged(const AST *node) {
+    const AST *above = node->parent;
+    while (above && above->type == AST_ARRAY_ACCESS && above->left == node && !frontendIsAether()) {
+        node = above;
+        above = node->parent;
+    }
+    if (above && above->type == AST_ASSIGN) return above->left == node;
+    for (int i = 0; above && above->type == AST_PROCEDURE_CALL && i < above->child_count; i++) {
+        if (above->children[i] == node) return callChangesArgument(above, i);
+    }
+    return false;
+}
+
 static void reportConstWrite(int line, const char *name, const char *module) {
     pascal_semantic_error_count++;
-    if (!frontendIsAether()) {
-        fprintf(stderr, "L%d: cannot assign to constant '%s%s%s'.\n", line,
-                module ? module : "", module ? "." : "", name);
-        return;
-    }
     reportReaLineError(line, "cannot assign to constant '%s%s%s'.",
                        module ? module : "", module ? "." : "", name);
+    if (!frontendIsAether()) return;
     if (module) {
         fprintf(stderr, "hint: copy it into a variable first, `let v = %s.%s;`, and change the copy.\n",
                 module, name);
@@ -1885,13 +2055,34 @@ static void reportConstWrite(int line, const char *name, const char *module) {
     }
 }
 
+/* `Shapes.count` in the module Shapes itself, which may name what it keeps to itself. */
+static bool becomeOwnValue(AST *node, const ReaModuleInfo *module, const char *member) {
+    if (!module->in_progress && !standsIn(node, module->module_node)) return false;
+    char *qualified = makeQualifiedName(module->name, member);
+    AST *decls = getDeclsCompound(module->module_node), *found = NULL;
+    for (int i = 0; decls && i < decls->child_count && !found; i++) {
+        AST *decl = decls->children[i];
+        if (decl && decl->type == AST_CONST_DECL && strcasecmp(decl->token->value, qualified) == 0) found = decl;
+        for (int j = 0; decl && decl->type == AST_VAR_DECL && j < decl->child_count; j++) {
+            if (strcasecmp(decl->children[j]->token->value, qualified) == 0) found = decl;
+        }
+    }
+    if (found && found->type == AST_CONST_DECL && isChanged(node)) {
+        reportConstWrite(node->right->token->line, member, module->name);
+    } else if (found && !(found->type == AST_CONST_DECL && becomeConstant(node, found))) {
+        convertFieldAccessToVariable(node, qualified, found->var_type, found->right);
+    }
+    free(qualified);
+    return found != NULL;
+}
+
 static bool handleModuleFieldAccess(AST *node) {
     if (!node || node->type != AST_FIELD_ACCESS) return false;
-    ReaModuleInfo *module = moduleFromExpression(node->left);
-    if (!module) return false;
     const char *member = (node->right && node->right->token) ? node->right->token->value : NULL;
-    if (!member) return false;
+    ReaModuleInfo *module = member ? moduleFromExpression(node->left, member) : NULL;
+    if (!module) return false;
     ReaModuleExport *exp = findModuleExport(module, member);
+    if (!exp && !frontendIsAether() && becomeOwnValue(node, module, member)) return true;
     if (!exp) {
         reportNotExported(node->token ? node->token->line
                                       : (node->right && node->right->token ? node->right->token->line : 0),
@@ -1899,8 +2090,7 @@ static bool handleModuleFieldAccess(AST *node) {
         return true;
     }
 
-    if (exp->kind == REA_MODULE_EXPORT_CONST && node->parent && node->parent->type == AST_ASSIGN &&
-        node->parent->left == node && frontendIsAether()) {
+    if (exp->kind == REA_MODULE_EXPORT_CONST && isChanged(node)) {
         reportConstWrite(node->token ? node->token->line
                                      : (node->right && node->right->token ? node->right->token->line : 0),
                          exp->name ? exp->name : member, module->name ? module->name : "(unknown)");
@@ -1919,15 +2109,11 @@ static bool handleModuleFieldAccess(AST *node) {
     } else {
         const char *moduleName = module->name ? module->name : "(unknown)";
         pascal_semantic_error_count++;
-        if (frontendIsAether()) {
-            reportReaLineError(node->token ? node->token->line : 0,
-                               "member '%s' is not a value exported from module '%s'.", member, moduleName);
-            if (exp->kind == REA_MODULE_EXPORT_FUNCTION || exp->kind == REA_MODULE_EXPORT_PROCEDURE) {
-                fprintf(stderr, "hint: it is a function: call it, `%s.%s(...)`.\n", moduleName, member);
-            }
-        } else {
-            fprintf(stderr, "L%d: member '%s' is not a value exported from module '%s'.\n",
-                    node->token ? node->token->line : 0, member, moduleName);
+        reportReaLineError(node->token ? node->token->line : 0,
+                           "member '%s' is not a value exported from module '%s'.", member, moduleName);
+        if (frontendIsAether() &&
+            (exp->kind == REA_MODULE_EXPORT_FUNCTION || exp->kind == REA_MODULE_EXPORT_PROCEDURE)) {
+            fprintf(stderr, "hint: it is a function: call it, `%s.%s(...)`.\n", moduleName, member);
         }
     }
     return true;
@@ -1948,18 +2134,17 @@ static void adjustCallChildrenForModule(AST *call) {
 
 static bool handleModuleCall(AST *node) {
     if (!node || node->type != AST_PROCEDURE_CALL) return false;
-    ReaModuleInfo *module = moduleFromExpression(node->left);
-    if (!module) return false;
     const char *member = node->token ? node->token->value : NULL;
     if (!member && node->right && node->right->token) {
         member = node->right->token->value;
     }
-    if (!member) return false;
+    ReaModuleInfo *module = member ? moduleFromExpression(node->left, member) : NULL;
+    if (!module) return false;
     ReaModuleExport *exp = findModuleExport(module, member);
     /* A module may name its own private function in full; it was refused with no
      * message, as the exports of a module still loading are not listed. */
     ReaModuleExport own = {0};
-    AST *ownDecl = !exp && frontendIsAether() && module->in_progress ? ownModuleFunction(module, member) : NULL;
+    AST *ownDecl = !exp ? ownModuleFunction(module, member, node) : NULL;
     if (ownDecl) {
         own.name = ownDecl->token->value;
         own.kind = ownDecl->type == AST_FUNCTION_DECL ? REA_MODULE_EXPORT_FUNCTION : REA_MODULE_EXPORT_PROCEDURE;
@@ -1967,7 +2152,12 @@ static bool handleModuleCall(AST *node) {
         exp = &own;
     }
     if (!exp || (exp->kind != REA_MODULE_EXPORT_FUNCTION && exp->kind != REA_MODULE_EXPORT_PROCEDURE)) {
-        reportNotExported(node->token ? node->token->line : 0, module, member);
+        if (exp && !frontendIsAether()) {
+            reportReaLineError(node->token ? node->token->line : 0, "'%s.%s' is not a function.", module->name, member);
+            pascal_semantic_error_count++;
+        } else {
+            reportNotExported(node->token ? node->token->line : 0, module, member);
+        }
         return true;
     }
 
@@ -1982,10 +2172,7 @@ static bool handleModuleCall(AST *node) {
     }
     node->token = newToken(TOKEN_IDENTIFIER, qualified, line, 0);
     node->var_type = (exp->kind == REA_MODULE_EXPORT_FUNCTION && exp->decl) ? exp->decl->var_type : TYPE_VOID;
-    if (node->type_def) {
-        freeAST(node->type_def);
-        node->type_def = NULL;
-    }
+    node->type_def = NULL;
     if (exp->kind == REA_MODULE_EXPORT_FUNCTION && exp->decl) {
         node->type_def = exp->decl->right ? copyAST(exp->decl->right) : NULL;
     }
@@ -2091,16 +2278,6 @@ static AST *createBooleanLiteral(bool value, int line) {
     return node;
 }
 
-static AST *createNumberLiteral(long long value, VarType type, int line) {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "%lld", value);
-    Token *tok = newToken(TOKEN_INTEGER_CONST, buf, line, 0);
-    AST *node = newASTNode(AST_NUMBER, tok);
-    node->i_val = (int)value;
-    setTypeAST(node, type);
-    return node;
-}
-
 static AST *createVarRef(const char *name, VarType type, AST *typeDef, int line) {
     Token *tok = newToken(TOKEN_IDENTIFIER, name, line, 0);
     AST *var = newASTNode(AST_VARIABLE, tok);
@@ -2120,331 +2297,1355 @@ static AST *createAssignment(AST *lhs, AST *rhs, int line) {
     return assign;
 }
 
-static void appendStatementsFromBlock(AST *target, AST *block) {
-    if (!target || !block) return;
-    if (block->type == AST_COMPOUND) {
-        for (int i = 0; i < block->child_count; i++) {
-            AST *child = block->children[i];
-            if (!child) continue;
-            block->children[i] = NULL;
-            addChild(target, child);
-        }
-        block->child_count = 0;
-        freeAST(block);
-    } else {
-        addChild(target, block);
-    }
+static bool isDeclarationCompound(AST *node);
+
+/* ------------------------------------------------------------------------- */
+/*  Rea: what `match` becomes                                                */
+/* ------------------------------------------------------------------------- */
+
+static int lineOfTree(AST *node) {
+    if (!node || astNoRoomFor(node)) return 0;
+    if (node->token && node->token->line > 0) return node->token->line;
+    int line = lineOfTree(astOwnLeft(node));
+    if (!line) line = lineOfTree(node->right);
+    for (int i = 0; !line && i < node->child_count; i++) line = lineOfTree(node->children[i]);
+    return line;
 }
 
-static AST *desugarMatchNode(AST *match);
-static AST *desugarTryNode(AST *node, VarType currentFunctionType);
-static AST *desugarNode(AST *node, VarType currentFunctionType);
-static void ensureExceptionGlobals(AST *root);
-
-static AST *desugarMatchNode(AST *match) {
-    if (!match) return NULL;
-    AST *expr = match->left;
-    match->left = NULL;
-    int line = expr && expr->token ? expr->token->line : 0;
-
-    char valueName[64];
-    char handledName[64];
-    snprintf(valueName, sizeof(valueName), "__rea_match_val_%d", gMatchTempCounter);
-    snprintf(handledName, sizeof(handledName), "__rea_match_handled_%d", gMatchTempCounter);
-    gMatchTempCounter++;
-
-    VarType valueType = expr ? expr->var_type : TYPE_INT64;
-    AST *valueTypeNode = cloneTypeForVar(valueType, expr ? expr->type_def : NULL, line);
-    if (!valueTypeNode) {
-        valueTypeNode = cloneTypeForVar(TYPE_INT64, NULL, line);
-        valueType = TYPE_INT64;
-    }
-
-    Token *valueTok = newToken(TOKEN_IDENTIFIER, valueName, line, 0);
-    AST *valueVar = newASTNode(AST_VARIABLE, valueTok);
-    setTypeAST(valueVar, valueTypeNode ? valueTypeNode->var_type : valueType);
-    if (valueTypeNode) {
-        valueVar->type_def = copyAST(valueTypeNode);
-    }
-    AST *valueDecl = newASTNode(AST_VAR_DECL, NULL);
-    addChild(valueDecl, valueVar);
-    setRight(valueDecl, valueTypeNode);
-    setTypeAST(valueDecl, valueVar->var_type);
-    setLeft(valueDecl, expr);
-
-    Token *handledTok = newToken(TOKEN_IDENTIFIER, handledName, line, 0);
-    AST *handledVar = newASTNode(AST_VARIABLE, handledTok);
-    setTypeAST(handledVar, TYPE_BOOLEAN);
-    AST *handledTypeNode = cloneTypeForVar(TYPE_BOOLEAN, NULL, line);
-    AST *handledDecl = newASTNode(AST_VAR_DECL, NULL);
-    addChild(handledDecl, handledVar);
-    setRight(handledDecl, handledTypeNode);
-    setTypeAST(handledDecl, TYPE_BOOLEAN);
-    setLeft(handledDecl, createBooleanLiteral(false, line));
-
-    AST *result = newASTNode(AST_COMPOUND, NULL);
-    addChild(result, valueDecl);
-    addChild(result, handledDecl);
-
-    for (int i = 0; i < match->child_count; i++) {
-        AST *branch = match->children[i];
-        if (!branch) continue;
-        AST *pattern = branch->left;
-        AST *guard = branch->extra;
-        AST *body = branch->right;
-        branch->left = NULL;
-        branch->extra = NULL;
-        branch->right = NULL;
-
-        int branchLine = pattern && pattern->token ? pattern->token->line : line;
-        AST *patternBlock = newASTNode(AST_COMPOUND, NULL);
-
-        bool bindsName = pattern && pattern->type == AST_PATTERN_BINDING;
-        if (bindsName) {
-            Token *bindingTok = pattern->token;
-            pattern->token = NULL;
-            AST *bindingVar = newASTNode(AST_VARIABLE, bindingTok);
-            setTypeAST(bindingVar, valueVar->var_type);
-            AST *bindingTypeNode = cloneTypeForVar(valueVar->var_type, valueVar->type_def, bindingTok ? bindingTok->line : branchLine);
-            AST *bindingDecl = newASTNode(AST_VAR_DECL, NULL);
-            addChild(bindingDecl, bindingVar);
-            setRight(bindingDecl, bindingTypeNode);
-            setTypeAST(bindingDecl, valueVar->var_type);
-            AST *matchRef = createVarRef(valueName, valueVar->var_type, valueVar->type_def, bindingTok ? bindingTok->line : branchLine);
-            setLeft(bindingDecl, matchRef);
-            addChild(patternBlock, bindingDecl);
-            freeAST(pattern);
-            pattern = NULL;
-        }
-
-        AST *condition = NULL;
-        if (bindsName) {
-            condition = createBooleanLiteral(true, branchLine);
-        } else if (pattern) {
-            int condLine = pattern->token ? pattern->token->line : branchLine;
-            Token *eqTok = newToken(TOKEN_EQUAL, "=", condLine, 0);
-            AST *matchRef = createVarRef(valueName, valueVar->var_type, valueVar->type_def, condLine);
-            AST *cond = newASTNode(AST_BINARY_OP, eqTok);
-            setLeft(cond, matchRef);
-            setRight(cond, pattern);
-            setTypeAST(cond, TYPE_BOOLEAN);
-            condition = cond;
-        } else {
-            condition = createBooleanLiteral(true, branchLine);
-        }
-
-        AST *handledAssign = createAssignment(createVarRef(handledName, TYPE_BOOLEAN, NULL, branchLine),
-                                              createBooleanLiteral(true, branchLine),
-                                              branchLine);
-
-        if (guard) {
-            AST *guardBlock = newASTNode(AST_COMPOUND, NULL);
-            addChild(guardBlock, handledAssign);
-            appendStatementsFromBlock(guardBlock, body);
-            AST *guardIf = newASTNode(AST_IF, NULL);
-            setLeft(guardIf, guard);
-            setRight(guardIf, guardBlock);
-            addChild(patternBlock, guardIf);
-        } else {
-            addChild(patternBlock, handledAssign);
-            appendStatementsFromBlock(patternBlock, body);
-        }
-
-        Token *notTok = newToken(TOKEN_NOT, "not", branchLine, 0);
-        AST *notHandled = newASTNode(AST_UNARY_OP, notTok);
-        setLeft(notHandled, createVarRef(handledName, TYPE_BOOLEAN, NULL, branchLine));
-        setTypeAST(notHandled, TYPE_BOOLEAN);
-
-        AST *patternIf = newASTNode(AST_IF, NULL);
-        setLeft(patternIf, condition);
-        setRight(patternIf, patternBlock);
-
-        AST *outerBlock = newASTNode(AST_COMPOUND, NULL);
-        addChild(outerBlock, patternIf);
-
-        AST *outerIf = newASTNode(AST_IF, NULL);
-        setLeft(outerIf, notHandled);
-        setRight(outerIf, outerBlock);
-        addChild(result, outerIf);
-
-        freeAST(branch);
-    }
-
-    AST *defaultBlock = match->extra;
-    match->extra = NULL;
-    if (defaultBlock) {
-        Token *notTok = newToken(TOKEN_NOT, "not", line, 0);
-        AST *notHandled = newASTNode(AST_UNARY_OP, notTok);
-        setLeft(notHandled, createVarRef(handledName, TYPE_BOOLEAN, NULL, line));
-        setTypeAST(notHandled, TYPE_BOOLEAN);
-        AST *defaultBody = newASTNode(AST_COMPOUND, NULL);
-        appendStatementsFromBlock(defaultBody, defaultBlock);
-        AST *defaultIf = newASTNode(AST_IF, NULL);
-        setLeft(defaultIf, notHandled);
-        setRight(defaultIf, defaultBody);
-        addChild(result, defaultIf);
-    }
-
-    if (match->children) {
-        free(match->children);
-    }
-    match->child_count = 0;
-    match->child_capacity = 0;
-    free(match);
-    return result;
+/* `int name = value;`, whose type is still to come when `type` is NULL (settleMatchVariable). */
+static AST *createVariable(const char *name, AST *type, AST *value, int line) {
+    AST *var = newASTNode(AST_VARIABLE, newToken(TOKEN_IDENTIFIER, name, line, 0));
+    AST *decl = newASTNode(AST_VAR_DECL, NULL);
+    addChild(decl, var);
+    setRight(decl, type);
+    setLeft(decl, value);
+    setTypeAST(var, type ? type->var_type : TYPE_UNKNOWN);
+    setTypeAST(decl, var->var_type);
+    return decl;
 }
 
-static AST *desugarTryNode(AST *node, VarType currentFunctionType) {
-    if (!node) return NULL;
-    AST *tryBlock = node->left;
-    AST *catchNode = node->right;
-    node->left = NULL;
-    node->right = NULL;
-
-    AST *result = newASTNode(AST_COMPOUND, NULL);
-
-    AST *pendingReset = createAssignment(createVarRef("__rea_exc_pending", TYPE_BOOLEAN, NULL, 0),
-                                         createBooleanLiteral(false, 0),
-                                         0);
-    addChild(result, pendingReset);
-
-    if (tryBlock) {
-        appendStatementsFromBlock(result, tryBlock);
-    }
-
-    AST *catchDecl = NULL;
-    AST *catchBody = NULL;
-    if (catchNode) {
-        catchDecl = catchNode->left;
-        catchBody = catchNode->right;
-        catchNode->left = NULL;
-        catchNode->right = NULL;
-        freeAST(catchNode);
-    }
-
-    AST *ifBody = newASTNode(AST_COMPOUND, NULL);
-    if (catchDecl) {
-        AST *valueRef = createVarRef("__rea_exc_value", TYPE_INT64, NULL, 0);
-        setLeft(catchDecl, valueRef);
-        addChild(ifBody, catchDecl);
-    }
-    AST *clearPending = createAssignment(createVarRef("__rea_exc_pending", TYPE_BOOLEAN, NULL, 0),
-                                         createBooleanLiteral(false, 0),
-                                         0);
-    addChild(ifBody, clearPending);
-    appendStatementsFromBlock(ifBody, catchBody);
-
-    AST *condition = createVarRef("__rea_exc_pending", TYPE_BOOLEAN, NULL, 0);
-    AST *catchIf = newASTNode(AST_IF, NULL);
-    setLeft(catchIf, condition);
-    setRight(catchIf, ifBody);
-    addChild(result, catchIf);
-
-    free(node);
-    return result;
-}
-
-static AST *desugarNode(AST *node, VarType currentFunctionType) {
-    if (!node) return NULL;
-    if (astNoRoomFor(node)) return node;
-
-    if (node->type == AST_FUNCTION_DECL) {
-        VarType retType = node->var_type;
-        if (node->left) {
-            AST *newLeft = desugarNode(node->left, currentFunctionType);
-            if (newLeft != node->left) setLeft(node, newLeft);
-        }
-        if (node->right) {
-            AST *newRight = desugarNode(node->right, currentFunctionType);
-            if (newRight != node->right) setRight(node, newRight);
-        }
-        if (node->extra) {
-            AST *newBody = desugarNode(node->extra, retType);
-            if (newBody != node->extra) setExtra(node, newBody);
-        }
-        for (int i = 0; i < node->child_count; i++) {
-            if (!node->children || !node->children[i]) continue;
-            AST *child = node->children[i];
-            AST *newChild = desugarNode(child, currentFunctionType);
-            if (newChild != child) {
-                node->children[i] = newChild;
-                if (newChild) newChild->parent = node;
-            }
-        }
-        return node;
-    }
-    if (node->type == AST_PROCEDURE_DECL) {
-        if (node->left) {
-            AST *newLeft = desugarNode(node->left, currentFunctionType);
-            if (newLeft != node->left) setLeft(node, newLeft);
-        }
-        if (node->extra) {
-            AST *newExtra = desugarNode(node->extra, TYPE_VOID);
-            if (newExtra != node->extra) setExtra(node, newExtra);
-        }
-        if (node->right) {
-            AST *newRight = desugarNode(node->right, TYPE_VOID);
-            if (newRight != node->right) setRight(node, newRight);
-        }
-        for (int i = 0; i < node->child_count; i++) {
-            if (!node->children || !node->children[i]) continue;
-            AST *child = node->children[i];
-            AST *newChild = desugarNode(child, currentFunctionType);
-            if (newChild != child) {
-                node->children[i] = newChild;
-                if (newChild) newChild->parent = node;
-            }
-        }
-        return node;
-    }
-
-    if (astOwnLeft(node)) {
-        AST *newLeft = desugarNode(node->left, currentFunctionType);
-        if (newLeft != node->left) setLeft(node, newLeft);
-    }
-    if (node->right) {
-        AST *newRight = desugarNode(node->right, currentFunctionType);
-        if (newRight != node->right) setRight(node, newRight);
-    }
-    if (node->extra) {
-        AST *newExtra = desugarNode(node->extra, currentFunctionType);
-        if (newExtra != node->extra) setExtra(node, newExtra);
-    }
-    for (int i = 0; i < node->child_count; i++) {
-        if (!node->children || !node->children[i]) continue;
-        AST *child = node->children[i];
-        AST *newChild = desugarNode(child, currentFunctionType);
-        if (newChild != child) {
-            if (i == 0 && node->left == child) node->left = newChild;
-            node->children[i] = newChild;
-            if (newChild) newChild->parent = node;
-        }
-    }
-
-    if (node->type == AST_MATCH) {
-        return desugarMatchNode(node);
-    }
-    if (node->type == AST_TRY) {
-        return desugarTryNode(node, currentFunctionType);
-    }
+static AST *createIf(AST *condition, AST *then) {
+    AST *node = newASTNode(AST_IF, NULL);
+    setLeft(node, condition);
+    setRight(node, then);
     return node;
 }
 
-static int declarationLine(AST *decl);
-
-static bool astContainsExceptions(AST *node) {
-    if (!node || astNoRoomFor(node)) return false;
-    if (node->type == AST_TRY || node->type == AST_THROW) {
-        return true;
+/* The value of a `match` goes into a variable of its own, and each case becomes an `if` that runs as
+ * long as none before it has taken the value:
+ *
+ *     { value = ...; taken = false;
+ *       if (!taken) { if (value == 3) { taken = true; { ... } } }
+ *       if (!taken) { n = value; if (n > 7) { taken = true; { ... } } }
+ *       if (!taken) { ... } }
+ *
+ * The node itself becomes this block. */
+static void expandMatch(AST *match) {
+    AST *value = match->left, *otherwise = match->extra, **cases = match->children;
+    int count = match->child_count, line = match->token ? match->token->line : lineOfTree(value);
+    if (match->token) {
+        freeToken(match->token);
+        match->token = NULL;
     }
-    if (astContainsExceptions(astOwnLeft(node))) return true;
-    if (astContainsExceptions(node->right)) return true;
-    if (astContainsExceptions(node->extra)) return true;
-    for (int i = 0; i < node->child_count; i++) {
-        if (astContainsExceptions(node->children[i])) return true;
+    match->type = AST_COMPOUND;
+    match->left = match->extra = NULL;
+    match->children = NULL;
+    match->child_count = match->child_capacity = 0;
+
+    char valueName[64], takenName[64];
+    snprintf(valueName, sizeof(valueName), "__rea_match_val_%d", gMatchTempCounter);
+    snprintf(takenName, sizeof(takenName), "__rea_match_taken_%d", gMatchTempCounter);
+    gMatchTempCounter++;
+    addChild(match, createVariable(valueName, NULL, value, line));
+    addChild(match, createVariable(takenName, cloneTypeForVar(TYPE_BOOLEAN, NULL, line),
+                                   createBooleanLiteral(false, line), line));
+
+    for (int i = 0; i <= count; i++) {
+        AST *branch = i < count ? cases[i] : NULL;
+        AST *pattern = branch ? branch->left : NULL, *guard = branch ? branch->extra : NULL;
+        AST *run = branch ? branch->right : otherwise;
+        if (branch) {
+            branch->left = branch->right = branch->extra = NULL;
+            freeAST(branch);
+        }
+        if (!run) continue;
+        int at = pattern && lineOfTree(pattern) ? lineOfTree(pattern) : line;
+        if (branch) {
+            AST *body = newASTNode(AST_COMPOUND, NULL);
+            addChild(body, createAssignment(createVarRef(takenName, TYPE_BOOLEAN, NULL, at),
+                                            createBooleanLiteral(true, at), at));
+            addChild(body, run);
+            run = guard ? createIf(guard, body) : body;
+        }
+        if (pattern && pattern->type == AST_PATTERN_BINDING) {
+            AST *block = newASTNode(AST_COMPOUND, NULL);
+            addChild(block, createVariable(pattern->token->value, NULL,
+                                           createVarRef(valueName, TYPE_UNKNOWN, NULL, at), at));
+            addChild(block, run);
+            freeAST(pattern);
+            run = block;
+        } else if (pattern) {
+            AST *same = newASTNode(AST_BINARY_OP, newToken(TOKEN_EQUAL, "=", at, 0));
+            setLeft(same, createVarRef(valueName, TYPE_UNKNOWN, NULL, at));
+            setRight(same, pattern);
+            setTypeAST(same, TYPE_BOOLEAN);
+            run = createIf(same, run);
+        }
+        AST *notTaken = newASTNode(AST_UNARY_OP, newToken(TOKEN_NOT, "not", at, 0));
+        setLeft(notTaken, createVarRef(takenName, TYPE_BOOLEAN, NULL, at));
+        setTypeAST(notTaken, TYPE_BOOLEAN);
+        addChild(match, createIf(notTaken, run));
+    }
+    free(cases);
+}
+
+/* ------------------------------------------------------------------------- */
+/*  Rea: names                                                               */
+/* ------------------------------------------------------------------------- */
+
+/* The compiler knows a variable outside all functions by its name alone, whichever file declares it,
+ * and a constant from its declaration to the end of the function. So the variables of a module get its
+ * name in front, `Bank.total`, which is what an importer calls them, and a constant of an inner block
+ * gets a number behind its name. A module's functions are called by the long name, too. On the way,
+ * what a scope declares twice is reported. */
+
+typedef struct {
+    AST *decl;
+    char *name;
+    char *becomes;     /* what those that mean it are to call it, or NULL */
+    int line;
+    bool is_routine;
+    bool by_value;     /* a constant that the compiler doesn't know: its value takes the place of its name */
+    bool ahead;        /* a variable outside all functions whose declaration stands further down */
+    int before;        /* the entry before it in its chain, or -1 */
+    int used;          /* the number of its last use */
+} DeclaredName;
+
+/* The use of a name that nothing declares so far. */
+typedef struct {
+    const Token *token;
+    int number;
+} StrangeName;
+
+typedef struct {
+    DeclaredName *names;
+    int count;
+    int capacity;
+    int chains[HASHTABLE_SIZE];  /* the newest entry of each hashFunctionName(), or -1 */
+    int scope;                   /* the first entry of the innermost scope */
+    int blocks;                  /* open here, inside the body of the function or outside all functions */
+    int routines;                /* that stand in one another here */
+    const char *cls;             /* the class whose body or method this is, or NULL */
+    int own;                     /* where the names of that method begin: the class's constants come before the others */
+    int uses;                    /* of names, so far */
+    int opened;                  /* `uses` where the block at hand begins */
+    StrangeName *strange;        /* those inside functions and blocks */
+    int strangeCount;
+    int strangeCapacity;
+    const char *file;            /* the module whose file this is, for what stands beside it; NULL for the program's */
+    ReaModuleBindingList *imports;
+} NameScopes;
+
+static PSCAL_THREAD_LOCAL int gBlockNameCounter = 0;
+
+/* A name that no program can have: `name@7`. */
+static char *numberedName(const char *name) {
+    size_t size = strlen(name) + 16;
+    char *numbered = (char *)malloc(size);
+    if (numbered) snprintf(numbered, size, "%s@%d", name, ++gBlockNameCounter);
+    return numbered;
+}
+
+/* `name` behind `prefix`, or NULL if there is none. */
+static char *prefixedName(const char *prefix, const char *name) {
+    size_t size = prefix ? strlen(prefix) + strlen(name) + 1 : 0;
+    char *whole = size ? (char *)malloc(size) : NULL;
+    if (whole) snprintf(whole, size, "%s%s", prefix, name);
+    return whole;
+}
+
+static void setTokenText(Token *token, const char *text) {
+    char *copy = strdup(text);
+    if (!copy) return;
+    free(token->value);
+    token->value = copy;
+    token->length = strlen(copy);
+}
+
+static DeclaredName *findDeclaredName(NameScopes *n, const char *name, bool isRoutine, int from) {
+    for (int i = n->chains[hashFunctionName(name)]; i >= from; i = n->names[i].before) {
+        if (n->names[i].is_routine == isRoutine && strcasecmp(n->names[i].name, name) == 0) return &n->names[i];
+    }
+    return NULL;
+}
+
+static void addDeclaredName(NameScopes *n, AST *decl, const Token *token, bool isRoutine, const char *becomes) {
+    if (n->count >= n->capacity) {
+        int capacity = n->capacity ? n->capacity * 2 : 64;
+        DeclaredName *names = (DeclaredName *)realloc(n->names, (size_t)capacity * sizeof(DeclaredName));
+        if (!names) {
+            fprintf(stderr, "Memory allocation failure noting the names of a program.\n");
+            EXIT_FAILURE_HANDLER();
+        }
+        n->names = names;
+        n->capacity = capacity;
+    }
+    int *chain = &n->chains[hashFunctionName(token->value)];
+    n->names[n->count] = (DeclaredName){.decl = decl, .name = reaDupString(token->value),
+                                        .becomes = becomes ? reaDupString(becomes) : NULL,
+                                        .line = token->line, .is_routine = isRoutine, .before = *chain};
+    *chain = n->count++;
+}
+
+static void closeNameScope(NameScopes *n, int from, int outer) {
+    while (n->count > from) {
+        DeclaredName *last = &n->names[--n->count];
+        n->chains[hashFunctionName(last->name)] = last->before;
+        free(last->name);
+        free(last->becomes);
+    }
+    n->scope = outer;
+}
+
+/* The type that `type` stands for: aliases followed, the pointer to a class left out. `cls` is the
+ * class's name then, or that of a type nobody knows, such as a type parameter. */
+static AST *meaningOfType(AST *type, const char **cls, bool *known) {
+    *cls = NULL;
+    *known = true;
+    for (int steps = 0; type && steps < 64; steps++) {
+        if (type->type == AST_POINTER_TYPE && type->right && type->right->type == AST_TYPE_REFERENCE) type = type->right;
+        if (type->type == AST_RECORD_TYPE) {
+            *cls = type->token ? type->token->value : "";
+            return type;
+        }
+        if (type->type != AST_TYPE_REFERENCE || !type->token || !type->token->value) return type;
+        AST *behind = isGenericTypeName(type->token->value) ? NULL : lookupType(type->token->value);
+        if (!behind || (!behind->token && behind->type == AST_VARIABLE)) {
+            *known = behind != NULL;
+            if (behind) freeAST(behind);
+            else *cls = type->token->value;
+            return type;
+        }
+        type = behind;
+    }
+    return type;
+}
+
+static bool sameType(AST *a, AST *b) {
+    const char *classA, *classB;
+    bool knownA, knownB;
+    a = meaningOfType(a, &classA, &knownA);
+    b = meaningOfType(b, &classB, &knownB);
+    if (!a || !b) return a == b;
+    if (!knownA || !knownB) return knownA == knownB;
+    if (classA || classB) return classA && classB && strcasecmp(classA, classB) == 0;
+    if (a->type == AST_ARRAY_TYPE || b->type == AST_ARRAY_TYPE)
+        return a->type == b->type && a->child_count == b->child_count && sameType(a->right, b->right);
+    return a->var_type == b->var_type;
+}
+
+/* A declaration `int f(int x);` and the function itself: the same types all along. */
+static bool sameSignature(AST *a, AST *b) {
+    if (a->type != b->type || a->child_count != b->child_count) return false;
+    for (int i = 0; i < a->child_count; i++) {
+        if (a->children[i] && b->children[i] && !sameType(a->children[i]->right, b->children[i]->right)) return false;
+    }
+    return a->type == AST_PROCEDURE_DECL || sameType(a->right, b->right);
+}
+
+static void declareRoutineName(NameScopes *n, AST *decl, const char *prefix) {
+    if (!decl->token || !decl->token->value || strchr(decl->token->value, '.')) return; // a method: see collectMethods()
+    const char *name = decl->token->value;
+    DeclaredName *first = findDeclaredName(n, name, true, n->scope);
+    if (!first) {
+        char *becomes = prefixedName(prefix, name);
+        addDeclaredName(n, decl, decl->token, true, becomes);
+        free(becomes);
+        return;
+    }
+    int line = decl->token->line;
+    if (!first->decl->is_forward_decl && !decl->is_forward_decl) {
+        reportReaLineError(line, "function '%s' is defined twice: line %d has it already.", name, first->line);
+        pascal_semantic_error_count++;
+    } else if (!sameSignature(first->decl, decl)) {
+        reportReaLineError(line, "function '%s' takes or returns something else than line %d says.", name, first->line);
+        pascal_semantic_error_count++;
+    } else if (first->decl->is_forward_decl != decl->is_forward_decl) {
+        // Default values may stand in either of the two, and are looked for in the function itself.
+        AST *whole = decl->is_forward_decl ? first->decl : decl, *promise = decl->is_forward_decl ? decl : first->decl;
+        for (int i = 0; i < whole->child_count; i++) {
+            AST *to = whole->children[i], *from = promise->children[i];
+            if (to && from && from->left && !to->left) setLeft(to, copyAST(from->left));
+        }
+        first->decl = whole;
+        if (whole == decl) first->line = line;
+    }
+}
+
+static AST *findEnclosingFunction(AST *node);
+static char *lowerDup(const char *s);
+
+static void dropRoutine(HashTable *table, const char *name) {
+    Symbol **link = table ? &table->buckets[hashFunctionName(name)] : NULL;
+    while (link && *link && strcasecmp((*link)->name, name) != 0) link = &(*link)->next;
+    Symbol *sym = link ? *link : NULL;
+    if (!sym) return;
+    *link = sym->next;
+    if (sym->type_def) freeAST(sym->type_def);
+    free(sym->value);
+    free(sym->name);
+    free(sym);
+}
+
+/* A function inside a function or a block has a name of its own, `name@7`, as another block, the class or the program
+ * may have a function called the same. The parser has put it into the table under the name that the program gives it. */
+static void declareInnerRoutine(NameScopes *n, AST *decl) {
+    const char *name = decl->token ? decl->token->value : NULL;
+    if (!name || strchr(name, '.')) return;
+    AST *outer = findEnclosingFunction(decl);
+    HashTable *table = outer ? (HashTable *)outer->symbol_table : procedure_table;
+    if (findDeclaredName(n, name, true, n->scope)) {
+        declareRoutineName(n, decl, NULL); // twice, or announced above
+    } else {
+        if (outer || !findDeclaredName(n, name, true, 0)) dropRoutine(table, name);
+        char *becomes = numberedName(name);
+        addDeclaredName(n, decl, decl->token, true, becomes);
+        free(becomes);
+    }
+    const DeclaredName *known = findDeclaredName(n, name, true, n->scope);
+    if (!known || !known->becomes) return;
+    setTokenText(decl->token, known->becomes);
+    if (!table || hashTableLookup(table, known->becomes)) return;
+    Symbol *sym = (Symbol *)calloc(1, sizeof(Symbol));
+    if (!sym) return;
+    sym->name = lowerDup(known->becomes);
+    sym->type = decl->var_type;
+    sym->type_def = copyAST(decl);
+    sym->arity = (uint8_t)countFunctionParams(decl);
+    hashTableInsert(table, sym);
+}
+
+static void declareValueName(NameScopes *n, AST *decl, const Token *token, const char *becomes, bool byValue) {
+    DeclaredName *first = findDeclaredName(n, token->value, false, n->scope);
+    if (first) {
+        int line = token->line > first->line ? token->line : first->line;
+        reportReaLineError(line, "duplicate %s '%s' in this scope: line %d declares it already.",
+                           decl->type == AST_CONST_DECL ? "constant" : "variable", token->value,
+                           token->line > first->line ? first->line : token->line);
+        pascal_semantic_error_count++;
+        return;
+    }
+    addDeclaredName(n, decl, token, false, becomes);
+    n->names[n->count - 1].by_value = byValue;
+}
+
+static void noteStrangeName(NameScopes *n, const Token *token) {
+    if (n->routines == 0 && n->blocks == 0) return;
+    if (n->strangeCount >= n->strangeCapacity) {
+        int capacity = n->strangeCapacity ? n->strangeCapacity * 2 : 16;
+        StrangeName *strange = (StrangeName *)realloc(n->strange, (size_t)capacity * sizeof(StrangeName));
+        if (!strange) return;
+        n->strange = strange;
+        n->strangeCapacity = capacity;
+    }
+    n->strange[n->strangeCount++] = (StrangeName){token, n->uses};
+}
+
+/* Whether the block at hand has used the name that `token` declares now. That was another one, `hidden` or a
+ * module's, as a declaration counts from where it stands: the compiler, which takes it for this one, is to call
+ * this one something else. It is an error if there is no other. */
+static bool isUsedAbove(NameScopes *n, const Token *token, const DeclaredName *hidden) {
+    if (hidden) return hidden->used > n->opened;
+    int first = n->strangeCount;
+    while (first > 0 && n->strange[first - 1].number > n->opened) first--;
+    for (int i = first; i < n->strangeCount; i++) {
+        const Token *use = n->strange[i].token;
+        if (strcasecmp(use->value, token->value) != 0) continue;
+        if (findBindingInList(n->imports, use->value)) continue; // `int shapes = Shapes.count();`
+        if (countAccessibleExports(use->value, n->imports, NULL, NULL) > 0 || lookupGlobalSymbol(use->value) ||
+            lookupProcedure(use->value)) return true;
+        reportMissingName(use->line, use->value, token->line);
     }
     return false;
 }
+
+static bool isLiteral(const AST *node) {
+    return node && (node->type == AST_NUMBER || node->type == AST_STRING || node->type == AST_BOOLEAN || node->type == AST_NIL);
+}
+
+/* Turns `node`, which names the constant `decl`, into its value, if that is known. */
+static bool becomeConstant(AST *node, const AST *decl) {
+    if (!isLiteral(decl->left)) return false;
+    Value value = evaluateConstantDeclaration(decl->left, decl->right ? decl->right->var_type : TYPE_UNKNOWN);
+    bool done = becomeLiteral(node, &value);
+    freeValue(&value);
+    return done;
+}
+
+/* The member `name` of the class `cls` or of one above it: a constant or else a field. */
+static AST *classMember(const char *cls, const char *name, bool constant) {
+    for (int up = 0; cls && up <= PSCAL_MAX_RECORD_EMBED_DEPTH; up++) {
+        AST *type = lookupType(cls);
+        if (!type) return NULL;
+        if (type->type != AST_RECORD_TYPE) {
+            if (!type->token && type->type == AST_VARIABLE) freeAST(type);
+            return NULL;
+        }
+        for (int i = 0; i < type->child_count; i++) {
+            AST *member = type->children[i];
+            if (!member || member->type != (constant ? AST_CONST_DECL : AST_VAR_DECL)) continue;
+            const Token *token = constant ? member->token : member->child_count > 0 ? member->children[0]->token : NULL;
+            if (token && token->value && strcasecmp(token->value, name) == 0) return member;
+        }
+        cls = type->extra && type->extra->token ? type->extra->token->value : NULL;
+    }
+    return NULL;
+}
+
+static bool isClassName(const char *name) {
+    AST *type = lookupType(name);
+    bool is = type && type->type == AST_RECORD_TYPE;
+    if (type && !type->token && type->type == AST_VARIABLE) freeAST(type);
+    return is;
+}
+
+/* The constant of its class that `name` is in a method, unless the method itself declares that name. */
+static AST *constantOfClass(NameScopes *n, const char *name, const DeclaredName *known) {
+    if (!n->cls || (known && known - n->names >= n->own)) return NULL;
+    return classMember(n->cls, name, true);
+}
+
+/* The constant that `name` is here, or NULL. */
+static AST *constantCalled(NameScopes *n, const char *name) {
+    DeclaredName *known = findDeclaredName(n, name, false, 0);
+    AST *own = constantOfClass(n, name, known);
+    if (own) return own;
+    if (known) return known->decl->type == AST_CONST_DECL ? known->decl : NULL;
+    ReaModuleExport *found = NULL;
+    int count = countAccessibleExports(name, n->imports, NULL, &found);
+    return count == 1 && found->kind == REA_MODULE_EXPORT_CONST ? found->decl : NULL;
+}
+
+/* The constant that `access` reads from a module or a class, `Units.INCH`. */
+static AST *constantOf(NameScopes *n, const AST *access) {
+    const char *of = access->left && access->left->type == AST_VARIABLE && access->left->token ? access->left->token->value : NULL;
+    const char *member = access->right && access->right->token ? access->right->token->value : NULL;
+    if (!of || !member || findDeclaredName(n, of, false, 0)) return NULL;
+    ReaModuleBinding *binding = findBindingInList(n->imports, of);
+    if (!binding) return classMember(of, member, true);
+    ReaModuleExport *exp = findModuleExport(binding->module, member);
+    return exp && exp->kind == REA_MODULE_EXPORT_CONST ? exp->decl : NULL;
+}
+
+/* In the value of a constant, a field or a parameter the constants themselves become their values: a call that
+ * leaves the parameter out may be in another file, or where a local variable has the constant's name. */
+static void fillInConstants(NameScopes *n, AST *expr) {
+    if (!expr || astNoRoomFor(expr)) return;
+    if (expr->type == AST_VARIABLE || expr->type == AST_FIELD_ACCESS) {
+        AST *decl = expr->type == AST_FIELD_ACCESS ? constantOf(n, expr)
+                    : expr->token && expr->token->value ? constantCalled(n, expr->token->value) : NULL;
+        if (decl) becomeConstant(expr, decl);
+        return;
+    }
+    fillInConstants(n, astOwnLeft(expr));
+    fillInConstants(n, expr->right);
+    fillInConstants(n, expr->extra);
+    for (int i = 0; i < expr->child_count; i++) fillInConstants(n, expr->children[i]);
+}
+
+/* What a type is called where it is declared: a class by its name. */
+static const char *typeName(const AST *type) {
+    const AST *cls = type->var_type == TYPE_POINTER ? type->right : NULL;
+    return cls && cls->token && cls->token->value ? cls->token->value : reaKindName(type->var_type);
+}
+
+/* Whether something of `type` can hold `value`, which evaluateConstantDeclaration() has converted if it can be. */
+static bool kindHolds(VarType type, const Value *value) {
+    VarType have = VALUE_TYPE(*value);
+    if (type == have || type == TYPE_UNKNOWN || type == TYPE_VOID || have == TYPE_UNKNOWN || have == TYPE_VOID) return true;
+    if (isIntegerFamilyType(type)) return isIntegerFamilyType(have);
+    if (isRealType(type)) return isRealType(have);
+    if (isPascalStringType(type)) return isPascalStringType(have);
+    if (isPascalCharType(type)) return isPascalCharType(have);
+    return type == TYPE_POINTER && have == TYPE_NIL;
+}
+
+/* The numbers from the smallest to the largest of a type with fewer than 64 bits, uint64 has its own. */
+static bool numberFits(VarType type, const Value *value) {
+    int bits = 0;
+    switch (type) {
+        case TYPE_INT8: case TYPE_UINT8: case TYPE_BYTE: bits = 8; break;
+        case TYPE_INT16: case TYPE_UINT16: case TYPE_WORD: bits = 16; break;
+        case TYPE_INT32: case TYPE_UINT32: bits = 32; break;
+        default: break;
+    }
+    if (!isIntegerFamilyType(type) || !isIntegerFamilyType(VALUE_TYPE(*value))) return true;
+    bool large = VALUE_TYPE(*value) == TYPE_UINT64 && AS_INTEGER(*value) < 0;
+    bool any_sign = type == TYPE_INT8 || type == TYPE_INT16 || type == TYPE_INT32 || type == TYPE_INT64;
+    long long number = AS_INTEGER(*value);
+    if (large) return type == TYPE_UINT64;
+    if (!any_sign && number < 0) return false;
+    if (!bits) return true;
+    long long top = 1LL << (any_sign ? bits - 1 : bits);
+    return number < top && number >= -top;
+}
+
+/* A constant whose value is of another kind than its type, or has no room in it. */
+static void checkConstantType(const AST *decl) {
+    if (!decl->left || !decl->right || !decl->token || decl->var_type == TYPE_ARRAY || !isLiteral(decl->left)) return;
+    VarType type = decl->right->var_type;
+    Value value = evaluateConstantDeclaration(decl->left, type);
+    if (!kindHolds(type, &value)) {
+        reportReaLineError(decl->token->line, "the constant '%s' is declared %s, and its value is %s.", decl->token->value,
+                           typeName(decl->right), reaKindName(VALUE_TYPE(value)));
+        pascal_semantic_error_count++;
+    } else if (!numberFits(type, &value)) {
+        reportReaLineError(decl->token->line, "the value of the constant '%s' has no room in %s.", decl->token->value,
+                           reaKindName(type));
+        pascal_semantic_error_count++;
+    }
+    freeValue(&value);
+}
+
+/* `int a[2] = ["x", 3]`: what is a literal in the list must be what the array holds. */
+static void checkListedValues(const AST *decl) {
+    const AST *type = decl->right;
+    AST *list = decl->left;
+    if (!type || type->type != AST_ARRAY_TYPE || !type->right || !list || list->type != AST_ARRAY_LITERAL) return;
+    const Token *name = decl->token ? decl->token : decl->child_count > 0 && decl->children[0] ? decl->children[0]->token : NULL;
+    VarType holds = type->right->var_type;
+    for (int i = 0; i < list->child_count; i++) {
+        AST *item = list->children[i];
+        if (!item || !isLiteral(item)) continue;
+        Value value = evaluateConstantDeclaration(item, holds);
+        if (!kindHolds(holds, &value)) {
+            reportReaLineError(item->token ? item->token->line : declarationLine(list), "'%s' holds %s, and value %d here is %s.",
+                               name ? name->value : "", typeName(type->right), i + 1, reaKindName(VALUE_TYPE(value)));
+            pascal_semantic_error_count++;
+        } else {
+            becomeLiteral(item, &value);
+        }
+        freeValue(&value);
+    }
+}
+
+/* The first name in the value of a constant, where all constants are their values already. */
+static const Token *nameLeftIn(const AST *expr) {
+    if (!expr || astNoRoomFor(expr) || expr->type == AST_FIELD_ACCESS || expr->type == AST_PROCEDURE_CALL) return NULL;
+    if (expr->type == AST_VARIABLE) return expr->token;
+    const Token *name = expr->left ? nameLeftIn(expr->left) : NULL;
+    if (!name) name = nameLeftIn(expr->right);
+    for (int i = 0; !name && i < expr->child_count; i++) name = nameLeftIn(expr->children[i]);
+    return name;
+}
+
+/* What declares the constant or variable `name` in `list`, a block, a class or a program's declarations. */
+static const AST *declarationIn(const AST *list, const char *name) {
+    for (int i = 0; list && i < list->child_count; i++) {
+        const AST *decl = list->children[i];
+        if (!decl) continue;
+        if (decl->type == AST_COMPOUND && isDeclarationCompound((AST *)decl)) {
+            const AST *inside = declarationIn(decl, name);
+            if (inside) return inside;
+        }
+        bool constant = decl->type == AST_CONST_DECL;
+        for (int j = 0; (constant || decl->type == AST_VAR_DECL) && j < (constant ? 1 : decl->child_count); j++) {
+            const Token *token = constant ? decl->token : decl->children[j] ? decl->children[j]->token : NULL;
+            if (token && token->value && strcasecmp(token->value, name) == 0) return decl;
+        }
+    }
+    return NULL;
+}
+
+/* The same for where `decl` itself stands. */
+static const AST *declarationBeside(const AST *decl, const char *name) {
+    const AST *list = decl->parent, *block = list ? list->parent : NULL;
+    const AST *found = declarationIn(list, name);
+    for (int i = 0; !found && block && block->type == AST_BLOCK && i < block->child_count; i++) {
+        found = declarationIn(block->children[i], name);
+    }
+    return found;
+}
+
+/* Says which name in the value of a constant or in the default of a field, `what`, is no constant; false if it is
+ * something else that has no value here. */
+static bool reportNameInValue(NameScopes *n, const AST *decl, const char *what) {
+    const Token *name = nameLeftIn(decl->left);
+    const DeclaredName *known = name ? findDeclaredName(n, name->value, false, 0) : NULL;
+    ReaModuleExport *found = NULL;
+    if (name && !known) countAccessibleExports(name->value, n->imports, NULL, &found);
+    const AST *below = name && !known && !found ? declarationBeside(decl, name->value) : NULL;
+    bool field = name && !known && n->cls && classMember(n->cls, name->value, false);
+    if (field || (known && known->decl->type == AST_VAR_DECL) || (below && below->type == AST_VAR_DECL) ||
+        (found && found->kind == REA_MODULE_EXPORT_VAR)) {
+        reportReaLineError(name->line, "%s must be a constant, and '%s' is a %s.", what, name->value,
+                           field ? "field" : "variable");
+        pascal_semantic_error_count++;
+        return true;
+    }
+    if (!name || known || found || findDeclaredName(n, name->value, true, 0) || lookupProcedure(name->value)) return false;
+    reportMissingName(name->line, name->value, below ? declarationLine((AST *)below) : 0);
+    return true;
+}
+
+/* Gives the constant its value. `say` is false for a second copy of a declaration, whose errors are known. */
+static void settleConstant(NameScopes *n, AST *decl, bool say) {
+    if (!decl->left || decl->var_type == TYPE_ARRAY || isLiteral(decl->left)) return;
+    fillInConstants(n, decl->left);
+    // A constant that is still a name is declared further down, though the compiler knows it already
+    Value value = nameLeftIn(decl->left) ? makeVoid()
+                  : evaluateConstantDeclaration(decl->left, decl->right ? decl->right->var_type : TYPE_UNKNOWN);
+    if (!becomeLiteral(decl->left, &value)) {
+        if (say && !reportNameInValue(n, decl, "the value of a constant")) {
+            reportReaLineError(declarationLine(decl), "Constant '%s' must be compile-time evaluable.", decl->token->value);
+            pascal_semantic_error_count++;
+        }
+        Value nothing = makeInt(0);
+        becomeLiteral(decl->left, &nothing); // so that this is said once
+        freeAST(decl->right);
+        decl->right = NULL;
+    }
+    if (!decl->right) setTypeAST(decl, VALUE_TYPE(value));
+    freeValue(&value);
+}
+
+/* What stands outside all functions, of a program or a module, belongs to one scope, wherever it stands. The
+ * names of a module begin with `Shapes.`, and those beside it in its file, which nobody else sees, with `Shapes.@`. */
+static void declareOutside(NameScopes *n, AST *decl, const char *prefix) {
+    if (!decl) return;
+    if (decl->type == AST_COMPOUND && (decl->is_global_scope || isDeclarationCompound(decl))) {
+        for (int i = 0; i < decl->child_count; i++) declareOutside(n, decl->children[i], prefix);
+    } else if (decl->type == AST_FUNCTION_DECL || decl->type == AST_PROCEDURE_DECL) {
+        declareRoutineName(n, decl, prefix);
+    } else if (decl->type == AST_CONST_DECL && decl->token && decl->token->value) {
+        settleConstant(n, decl, true);
+        checkConstantType(decl);
+        char *becomes = prefixedName(prefix, decl->token->value);
+        declareValueName(n, decl, decl->token, becomes, prefix != NULL);
+        free(becomes);
+        if (!prefix && isLiteral(decl->left)) {
+            Value value = evaluateConstantDeclaration(decl->left, decl->right ? decl->right->var_type : TYPE_UNKNOWN);
+            addCompilerConstant(decl->token->value, &value, decl->token->line);
+            freeValue(&value);
+        }
+    } else if (decl->type == AST_VAR_DECL) {
+        for (int i = 0; i < decl->child_count; i++) {
+            const Token *token = decl->children[i] ? decl->children[i]->token : NULL;
+            if (!token || !token->value) continue;
+            char *becomes = prefixedName(prefix, token->value);
+            int entry = n->count;
+            declareValueName(n, decl, token, becomes, false);
+            if (n->count > entry) n->names[entry].ahead = true;
+            free(becomes);
+        }
+    }
+}
+
+static void settleNames(NameScopes *n, AST *node);
+static void settleRoutine(NameScopes *n, AST *routine);
+
+static void settleOutside(NameScopes *n, AST *decl, const char *prefix) {
+    if (!decl) return;
+    if (decl->type == AST_COMPOUND && (decl->is_global_scope || isDeclarationCompound(decl))) {
+        for (int i = 0; i < decl->child_count; i++) settleOutside(n, decl->children[i], prefix);
+    } else if (decl->type == AST_VAR_DECL || decl->type == AST_CONST_DECL) {
+        settleNames(n, decl->left);
+        settleNames(n, decl->right);
+        checkListedValues(decl);
+        bool isConstant = decl->type == AST_CONST_DECL;
+        for (int i = 0; !isConstant && i < decl->child_count; i++) {
+            const Token *token = decl->children[i] ? decl->children[i]->token : NULL;
+            DeclaredName *known = token && token->value ? findDeclaredName(n, token->value, false, 0) : NULL;
+            if (known) known->ahead = false;
+        }
+        for (int i = 0; prefix && i < (isConstant ? 1 : decl->child_count); i++) {
+            Token *token = isConstant ? decl->token : decl->children[i] ? decl->children[i]->token : NULL;
+            char *prefixed = token && token->value ? prefixedName(prefix, token->value) : NULL;
+            if (prefixed) setTokenText(token, prefixed);
+            free(prefixed);
+        }
+    } else if (decl->type == AST_FUNCTION_DECL || decl->type == AST_PROCEDURE_DECL) {
+        settleRoutine(n, decl);
+        // The compiler puts the module's name in front
+        const char *mark = prefix ? strchr(prefix, '@') : NULL;
+        char *marked = mark && decl->token && decl->token->value && !strchr(decl->token->value, '.')
+                           ? prefixedName(mark, decl->token->value) : NULL;
+        if (marked) setTokenText(decl->token, marked);
+        free(marked);
+    } else {
+        settleNames(n, decl);
+    }
+}
+
+/* `case RED ->`: a constant's name is its value there; any other name is a new variable. */
+static bool isConstantName(NameScopes *n, const char *name) {
+    if (constantCalled(n, name)) return true;
+    if (findDeclaredName(n, name, false, 0)) return false;
+    ReaModuleExport *found = NULL; // in more than one module, perhaps
+    return countAccessibleExports(name, n->imports, NULL, &found) > 0 && found->kind == REA_MODULE_EXPORT_CONST;
+}
+
+/* Whether `name` is a variable, a constant or a function here or in an imported module. */
+static bool isNamedOutside(NameScopes *n, const char *name) {
+    ReaModuleExport *found = NULL;
+    return findDeclaredName(n, name, false, 0) || constantCalled(n, name) ||
+           countAccessibleExports(name, n->imports, NULL, &found) > 0;
+}
+
+/* The name in a default value that means nothing where the value is filled in, which is at the call: one of the
+ * function's parameters, or 'myself'. */
+static const Token *nameOfTheRoutine(const AST *value, const AST *routine) {
+    if (!value || astNoRoomFor(value)) return NULL;
+    const Token *token = value->type == AST_VARIABLE ? value->token : NULL;
+    if (token && token->value) {
+        if (strcasecmp(token->value, "myself") == 0) return token;
+        for (int i = 0; i < routine->child_count; i++) {
+            const AST *param = routine->children[i];
+            for (int j = 0; param && param->type == AST_VAR_DECL && j < param->child_count; j++) {
+                const Token *name = param->children[j] ? param->children[j]->token : NULL;
+                if (name && name->value && strcasecmp(name->value, token->value) == 0) return token;
+            }
+        }
+    }
+    const Token *found = nameOfTheRoutine(value->left, routine);
+    if (!found) found = nameOfTheRoutine(value->right, routine);
+    if (!found) found = nameOfTheRoutine(value->extra, routine);
+    for (int i = 0; !found && i < value->child_count; i++) found = nameOfTheRoutine(value->children[i], routine);
+    return found;
+}
+
+static void settleRoutine(NameScopes *n, AST *routine) {
+    int outer = n->scope, from = n->count, blocks = n->blocks;
+    const char *outerClass = n->cls;
+    int outerOwn = n->own;
+    char cls[MAX_SYMBOL_LENGTH];
+    const char *dot = routine->token && routine->token->value ? strchr(routine->token->value, '.') : NULL;
+    if (dot && (size_t)(dot - routine->token->value) < sizeof(cls)) {
+        snprintf(cls, sizeof(cls), "%.*s", (int)(dot - routine->token->value), routine->token->value);
+        // A function inside a method belongs to the same class
+        if (!n->cls || strcasecmp(n->cls, cls) != 0) n->own = n->count;
+        n->cls = cls;
+    }
+    n->routines++;
+    for (int i = 0; i < routine->child_count; i++) {
+        AST *param = routine->children[i];
+        if (!param || param->type != AST_VAR_DECL) continue;
+        settleNames(n, param->right);
+        const Token *own = nameOfTheRoutine(param->left, routine);
+        bool object = own && strcasecmp(own->value, "myself") == 0;
+        if (object || (own && !isNamedOutside(n, own->value))) {
+            reportReaLineError(own->line, "the default value of a parameter cannot use %s'%s': it is worked out where the "
+                                          "function is called.", object ? "" : "the parameter ", object ? "my" : own->value);
+            pascal_semantic_error_count++;
+            freeAST(param->left);
+            param->left = newASTNode(AST_NIL, NULL); // so that no call is reported as well
+            param->left->parent = param;
+            continue;
+        }
+        fillInConstants(n, param->left);
+        settleNames(n, param->left);
+    }
+    n->scope = from;
+    n->blocks = -1; // the body is a block itself
+    for (int i = 0; i < routine->child_count; i++) {
+        AST *param = routine->children[i];
+        if (!param || param->type != AST_VAR_DECL) continue;
+        for (int j = 0; j < param->child_count; j++) {
+            const AST *var = param->children[j];
+            if (var && var->token && var->token->value) addDeclaredName(n, param, var->token, false, NULL);
+        }
+    }
+    settleNames(n, routine->right);
+    settleNames(n, routine->extra);
+    closeNameScope(n, from, outer);
+    n->routines--;
+    n->blocks = blocks;
+    n->cls = outerClass;
+    n->own = outerOwn;
+}
+
+/* `first` says that this is the class's declaration, and not the copy of it in the type table. */
+static void settleFields(NameScopes *n, AST *record, const char *cls, bool first) {
+    const char *outerClass = n->cls;
+    int outerOwn = n->own;
+    n->cls = cls;
+    n->own = n->count;
+    for (int i = 0; record && i < record->child_count; i++) {
+        AST *member = record->children[i];
+        if (!member || (member->type != AST_VAR_DECL && member->type != AST_CONST_DECL)) continue;
+        if (member->type == AST_CONST_DECL) {
+            settleConstant(n, member, first);
+            if (first) checkConstantType(member);
+        } else if (member->left && !reaIsConstantDefault(member->left)) {
+            // The parser has left it, as it names something that may be a module's constant
+            VarType type = member->right ? member->right->var_type : TYPE_UNKNOWN;
+            fillInConstants(n, member->left);
+            Value value = nameLeftIn(member->left) ? makeVoid() : evaluateConstantDeclaration(member->left, type);
+            becomeLiteral(member->left, &value);
+            freeValue(&value);
+            char why[256];
+            if (!reaDefaultFits(member->left, type, why, sizeof(why))) {
+                if (first && !reportNameInValue(n, member, "the default of a field")) {
+                    reportReaLineError(declarationLine(member), "%s", why);
+                    pascal_semantic_error_count++;
+                }
+                freeAST(member->left);
+                member->left = NULL;
+            }
+        }
+        settleNames(n, member->left);
+        settleNames(n, member->right);
+    }
+    n->cls = outerClass;
+    n->own = outerOwn;
+}
+
+/* Turns the bare `name` of a member of the class into `my.name`. */
+static void becomeMember(AST *node) {
+    int line = node->token->line;
+    AST *member = newASTNode(AST_VARIABLE, node->token);
+    AST *myself = newASTNode(AST_VARIABLE, newToken(TOKEN_IDENTIFIER, "myself", line, 0));
+    setTypeAST(myself, TYPE_POINTER);
+    node->type = AST_FIELD_ACCESS;
+    setLeft(node, myself);
+    setRight(node, member);
+}
+
+/* A name on its own; `written` if it is given a value, so that it stays a name. */
+static void settleName(NameScopes *n, AST *node, bool written) {
+    const char *name = node->token ? node->token->value : NULL;
+    if (!name) return;
+    n->uses++;
+    DeclaredName *known = findDeclaredName(n, name, false, 0);
+    if (known) known->used = n->uses;
+    const AST *constant = constantOfClass(n, name, known);
+    if (constant) {
+        if (written || !becomeConstant(node, constant)) becomeMember(node);
+        return;
+    }
+    if (!known) known = findDeclaredName(n, name, true, 0);
+    if (known) {
+        if (known->ahead && n->routines == 0) {
+            if (findBindingInList(n->imports, name)) return; // `int shapes = Shapes.count();`: still the module
+            reportMissingName(node->token->line, name, known->line);
+        }
+        if (!written && known->by_value && becomeConstant(node, known->decl)) return;
+        if (written && known->decl && known->decl->type == AST_CONST_DECL) reportConstWrite(node->token->line, name, NULL);
+        if (known->becomes) setTokenText(node->token, known->becomes);
+    } else if (n->cls && n->routines > 0 && strcasecmp(name, "myself") != 0 && classMember(n->cls, name, false) &&
+               countAccessibleExports(name, n->imports, NULL, NULL) == 0) {
+        reportReaLineError(node->token->line, "'%s' is a field of this class: write 'my.%s'.", name, name);
+        pascal_semantic_error_count++;
+        becomeMember(node);
+    } else {
+        noteStrangeName(n, node->token);
+    }
+}
+
+static const char *whyOutOfReach(const char *name);
+
+/* `Grid.SIZE`, a constant of the class; true if that is what `access` reads or is meant to read. */
+static bool settleClassMember(NameScopes *n, AST *access, bool written) {
+    const char *of = access->left && access->left->type == AST_VARIABLE && access->left->token ? access->left->token->value : NULL;
+    const char *member = access->right && access->right->token ? access->right->token->value : NULL;
+    if (!of || !member || findDeclaredName(n, of, false, 0) || !isClassName(of) || whyOutOfReach(of)) return false;
+    AST *constant = classMember(of, member, true);
+    const ReaModuleBinding *namesake = findBindingInList(n->imports, of); // `Shape.SIDES`: of the module, or of its class?
+    if (namesake && (!constant || findModuleExport(namesake->module, member))) return false;
+    if (constant && !written && becomeConstant(access, constant)) return true;
+    if (constant && !written) return false; // its value isn't one, which the compiler says
+    int line = access->right->token->line;
+    if (constant) {
+        reportConstWrite(line, member, NULL);
+    } else {
+        reportReaLineError(line, "'%s' is a class and not an object: '%s' is no constant that it has.", of, member);
+        pascal_semantic_error_count++;
+    }
+    Value nothing = makeInt(0);
+    becomeLiteral(access, &nothing);
+    return true;
+}
+
+/* What an assignment writes to: names stay names there, but for those in an index. */
+static void settleTarget(NameScopes *n, AST *target) {
+    if (!target || astNoRoomFor(target)) return;
+    if (target->type == AST_VARIABLE) {
+        settleName(n, target, true);
+    } else if (target->type == AST_ARRAY_ACCESS) {
+        settleTarget(n, astOwnLeft(target));
+        for (int i = 0; i < target->child_count; i++) settleNames(n, target->children[i]);
+    } else if (target->type != AST_FIELD_ACCESS || !settleClassMember(n, target, true)) {
+        settleNames(n, target);
+    }
+}
+
+static void settleNames(NameScopes *n, AST *node) {
+    if (!node || astNoRoomFor(node)) return;
+    int outer = n->scope, from = n->count;
+    switch (node->type) {
+        case AST_USES_CLAUSE:
+        case AST_IMPORT:
+            return;
+        case AST_BLOCK: {
+            const AST *module = node->parent && node->parent->type == AST_MODULE ? node->parent : NULL;
+            char *prefix = module && module->token ? prefixedName(module->token->value, ".")
+                           : n->file               ? prefixedName(n->file, ".@") : NULL;
+            n->scope = from;
+            for (int part = 0; part < node->child_count; part++) {
+                AST *list = node->children[part];
+                for (int i = 0; list && i < list->child_count; i++) declareOutside(n, list->children[i], prefix);
+            }
+            for (int part = 0; part < node->child_count; part++) {
+                AST *list = node->children[part];
+                for (int i = 0; list && i < list->child_count; i++) settleOutside(n, list->children[i], prefix);
+            }
+            free(prefix);
+            closeNameScope(n, from, outer);
+            return;
+        }
+        case AST_COMPOUND: {
+            bool opens = !node->is_global_scope && !isDeclarationCompound(node);
+            int opened = n->opened;
+            if (opens) {
+                n->scope = from;
+                n->blocks++;
+                n->opened = n->uses;
+            }
+            for (int i = 0; i < node->child_count; i++) settleNames(n, node->children[i]);
+            if (opens) {
+                n->blocks--;
+                n->opened = opened;
+                closeNameScope(n, from, outer);
+            }
+            return;
+        }
+        case AST_FUNCTION_DECL:
+        case AST_PROCEDURE_DECL:
+            declareInnerRoutine(n, node);
+            settleRoutine(n, node);
+            return;
+        case AST_VAR_DECL:
+            settleNames(n, node->left);
+            settleNames(n, node->right);
+            checkListedValues(node);
+            for (int i = 0; i < node->child_count; i++) {
+                const AST *var = node->children[i];
+                if (!var || !var->token || !var->token->value) continue;
+                const DeclaredName *hidden = findDeclaredName(n, var->token->value, false, 0);
+                // Outside all functions the compiler would take it for the constant that it hides
+                bool taken = hidden && n->routines == 0 && hidden->decl->type == AST_CONST_DECL;
+                char *becomes = taken || isUsedAbove(n, var->token, hidden) ? numberedName(var->token->value) : NULL;
+                declareValueName(n, node, var->token, becomes, false);
+                if (becomes) setTokenText(var->token, becomes);
+                free(becomes);
+            }
+            return;
+        case AST_CONST_DECL:
+            settleConstant(n, node, true);
+            checkConstantType(node);
+            settleNames(n, node->left);
+            settleNames(n, node->right);
+            checkListedValues(node);
+            if (!node->token || !node->token->value) return;
+            {
+                bool above = isUsedAbove(n, node->token, findDeclaredName(n, node->token->value, false, 0));
+                char *becomes = above || n->blocks > 0 ? numberedName(node->token->value) : NULL;
+                declareValueName(n, node, node->token, becomes, true);
+                if (becomes) setTokenText(node->token, becomes);
+                free(becomes);
+            }
+            return;
+        case AST_TYPE_DECL:
+            if (node->left && node->left->type == AST_RECORD_TYPE) {
+                const char *cls = node->token ? node->token->value : NULL;
+                settleFields(n, node->left, cls, true);
+                // `new` makes its objects from the type table's own copy
+                AST *copy = cls ? lookupType(cls) : NULL;
+                if (copy && copy != node->left && copy->type == AST_RECORD_TYPE) settleFields(n, copy, cls, false);
+            } else {
+                settleNames(n, node->left);
+            }
+            return;
+        case AST_VARIABLE:
+            settleName(n, node, false);
+            return;
+        case AST_FIELD_ACCESS:
+            if (!settleClassMember(n, node, false)) settleNames(n, node->left);
+            return;
+        case AST_ASSIGN:
+            settleTarget(n, node->left);
+            settleNames(n, node->right);
+            return;
+        case AST_NEW:
+            for (int i = 0; i < node->child_count; i++) settleNames(n, node->children[i]);
+            for (int i = 0; node->extra && i < node->extra->child_count; i++) {
+                const AST *field = node->extra->children[i];
+                if (!field) continue;
+                settleNames(n, field->right);
+                const Token *name = field->left ? field->left->token : NULL;
+                if (name && node->token && classMember(node->token->value, name->value, true)) {
+                    reportConstWrite(name->line, name->value, NULL);
+                }
+            }
+            return;
+        case AST_PROCEDURE_CALL:
+            if (!node->left && node->i_val != 1 && node->token && node->token->value) {
+                DeclaredName *known = findDeclaredName(n, node->token->value, true, 0);
+                // A variable may hold the function
+                if (!known) known = findDeclaredName(n, node->token->value, false, 0);
+                if (known && known->becomes) setTokenText(node->token, known->becomes);
+            }
+            settleNames(n, astOwnLeft(node));
+            for (int i = 0; i < node->child_count; i++) {
+                if (callChangesArgument(node, i)) settleTarget(n, node->children[i]);
+                else settleNames(n, node->children[i]);
+            }
+            return;
+        case AST_MATCH:
+            for (int i = 0; i < node->child_count; i++) {
+                AST *pattern = node->children[i] ? node->children[i]->left : NULL;
+                if (pattern && pattern->type == AST_PATTERN_BINDING && isConstantName(n, pattern->token->value)) {
+                    pattern->type = AST_VARIABLE;
+                }
+            }
+            expandMatch(node);
+            settleNames(n, node);
+            return;
+        default:
+            break;
+    }
+    settleNames(n, astOwnLeft(node));
+    settleNames(n, node->right);
+    settleNames(n, node->extra);
+    for (int i = 0; i < node->child_count; i++) settleNames(n, node->children[i]);
+}
+
+static void declareTypeNames(AST *node);
+
+static void settleNamesOf(AST *root, ReaModuleBindingList *imports) {
+    declareTypeNames(root);
+    const AST *module = gImportingModulePath ? findModuleNode(root) : NULL;
+    NameScopes n = {.imports = imports, .file = module && module->token ? module->token->value : NULL};
+    for (int i = 0; i < HASHTABLE_SIZE; i++) n.chains[i] = -1;
+    settleNames(&n, root);
+    closeNameScope(&n, 0, 0);
+    free(n.names);
+    free(n.strange);
+}
+
+/* ------------------------------------------------------------------------- */
+/*  Rea: types                                                               */
+/* ------------------------------------------------------------------------- */
+
+/* The types that the program and its modules declare; they share one table. */
+typedef struct {
+    const AST *decl;
+    const char *path;
+} DeclaredTypeName;
+
+static PSCAL_THREAD_LOCAL DeclaredTypeName *gDeclaredTypes = NULL;
+static PSCAL_THREAD_LOCAL int gDeclaredTypeCount = 0;
+static PSCAL_THREAD_LOCAL int gDeclaredTypeCapacity = 0;
+static PSCAL_THREAD_LOCAL bool gTypeDeclaredTwice = false;
+
+/* The type names an error has been reported about: what a variable of one has or lacks is no news then. */
+static PSCAL_THREAD_LOCAL char **gWrongTypes = NULL;
+static PSCAL_THREAD_LOCAL int gWrongTypeCount = 0;
+
+static bool isWrongType(const char *name) {
+    for (int i = 0; name && i < gWrongTypeCount; i++) {
+        if (strcasecmp(gWrongTypes[i], name) == 0) return true;
+    }
+    return false;
+}
+
+static void noteWrongType(const char *name) {
+    if (isWrongType(name)) return;
+    char **types = (char **)realloc(gWrongTypes, (size_t)(gWrongTypeCount + 1) * sizeof(*types));
+    char *copy = strdup(name);
+    if (types) gWrongTypes = types;
+    if (types && copy) gWrongTypes[gWrongTypeCount++] = copy;
+    else free(copy);
+}
+
+static void clearDeclaredTypes(void) {
+    free(gDeclaredTypes);
+    gDeclaredTypes = NULL;
+    gDeclaredTypeCount = gDeclaredTypeCapacity = 0;
+    gTypeDeclaredTwice = false;
+    while (gWrongTypeCount > 0) free(gWrongTypes[--gWrongTypeCount]);
+    free(gWrongTypes);
+    gWrongTypes = NULL;
+}
+
+static const DeclaredTypeName *findDeclaredType(const char *name) {
+    for (int i = 0; name && i < gDeclaredTypeCount; i++) {
+        if (strcasecmp(gDeclaredTypes[i].decl->token->value, name) == 0) return &gDeclaredTypes[i];
+    }
+    return NULL;
+}
+
+static void declareTypeName(AST *decl) {
+    if (!decl->token || !decl->token->value) return;
+    const DeclaredTypeName *first = findDeclaredType(decl->token->value);
+    if (first) {
+        const char *what = decl->left && decl->left->type == AST_RECORD_TYPE ? "class" : "type";
+        const char *path = first->path == gImportingModulePath ? NULL : first->path ? first->path : gReaSourcePath;
+        if (path) {
+            reportReaLineError(decl->token->line, "%s '%s' is declared twice: %s:%d has it already.", what,
+                               decl->token->value, path, first->decl->token->line);
+        } else {
+            reportReaLineError(decl->token->line, "%s '%s' is declared twice: line %d has it already.", what,
+                               decl->token->value, first->decl->token->line);
+        }
+        pascal_semantic_error_count++;
+        gTypeDeclaredTwice = true;
+        return;
+    }
+    if (gDeclaredTypeCount >= gDeclaredTypeCapacity) {
+        int capacity = gDeclaredTypeCapacity ? gDeclaredTypeCapacity * 2 : 32;
+        DeclaredTypeName *types = (DeclaredTypeName *)realloc(gDeclaredTypes, (size_t)capacity * sizeof(*types));
+        if (!types) {
+            fprintf(stderr, "Memory allocation failure noting the types of a program.\n");
+            EXIT_FAILURE_HANDLER();
+        }
+        gDeclaredTypes = types;
+        gDeclaredTypeCapacity = capacity;
+    }
+    gDeclaredTypes[gDeclaredTypeCount++] = (DeclaredTypeName){decl, gImportingModulePath};
+}
+
+/* An error about a type name, once for each line: `Foo f = new Foo();` names it twice. */
+static PSCAL_THREAD_LOCAL char gLastTypeName[MAX_SYMBOL_LENGTH];
+static PSCAL_THREAD_LOCAL int gLastTypeNameLine = 0;
+static PSCAL_THREAD_LOCAL const char *gLastTypeNamePath = NULL;
+
+static void reportTypeName(const Token *token, const char *before, const char *after) {
+    pascal_semantic_error_count++;
+    noteWrongType(token->value);
+    if (token->line == gLastTypeNameLine && gImportingModulePath == gLastTypeNamePath &&
+        strcasecmp(gLastTypeName, token->value) == 0) return;
+    reportReaLineError(token->line, "%s'%s' %s", before, token->value, after);
+    snprintf(gLastTypeName, sizeof(gLastTypeName), "%s", token->value);
+    gLastTypeNameLine = token->line;
+    gLastTypeNamePath = gImportingModulePath;
+}
+
+/* Notes the types of a file, before any of them is used. */
+static void declareTypeNames(AST *node) {
+    if (!node || astNoRoomFor(node)) return;
+    if (node->type == AST_TYPE_DECL) declareTypeName(node);
+    declareTypeNames(astOwnLeft(node));
+    declareTypeNames(node->right);
+    declareTypeNames(node->extra);
+    for (int i = 0; i < node->child_count; i++) declareTypeNames(node->children[i]);
+}
+
+/* Whether a file declares the type `name`, which `int` and its like are not. */
+static bool isTypeOfAFile(const char *name) {
+    AST *type = lookupType(name);
+    if (!type || type->token || type->type != AST_VARIABLE) return type != NULL;
+    freeAST(type);
+    return false;
+}
+
+/* Why the type `name` cannot be used in this file, or NULL if it can: a module may keep it to itself, and what the
+ * program declares, whose modules are looked at first, is not there for them. */
+static const char *whyOutOfReach(const char *name) {
+    if (gTypeDeclaredTwice || isGenericTypeName(name)) return NULL; // if twice, this may be the second one's own module
+    const DeclaredTypeName *declared = findDeclaredType(name);
+    if (!declared) return gImportingModulePath && isTypeOfAFile(name) ? "is not in scope." : NULL;
+    if (!declared->path || declared->path == gImportingModulePath || declared->decl->is_exported) return NULL;
+    return "is not exported from its module.";
+}
+
+/* `Int x;`, `String s;`: names don't differ by case, but the words of the language do. */
+static void reportNoSuchType(const Token *token) {
+    static const char *const kTypeWords[] = {
+        "int", "int64", "int32", "int16", "int8", "uint64", "uint32", "uint16", "uint8", "byte", "word", "float",
+        "double", "float32", "char", "str", "string", "text", "mstream", "bool", "void",
+    };
+    char why[96] = "is not in scope.";
+    for (size_t i = 0; i < sizeof(kTypeWords) / sizeof(kTypeWords[0]); i++) {
+        if (strcasecmp(token->value, kTypeWords[i]) != 0) continue;
+        snprintf(why, sizeof(why), "is not in scope: the language's own types are in lower case, '%s'.", kTypeWords[i]);
+    }
+    reportTypeName(token, "type ", why);
+}
+
+/* A type's name: there must be such a type, and one of a class becomes the class's own name. */
+static void settleTypeReference(AST *type, bool quiet) {
+    if (!type->token || !type->token->value) return;
+    if (isGenericTypeName(type->token->value)) return;
+    const char *why = quiet ? NULL : whyOutOfReach(type->token->value);
+    if (why) {
+        reportTypeName(type->token, "type ", why);
+        return;
+    }
+    const char *cls;
+    bool known;
+    AST *meaning = meaningOfType(type, &cls, &known);
+    const DeclaredTypeName *declared = findDeclaredType(type->token->value);
+    if (declared && declared->decl->extra) {
+        if (!quiet) reportTypeName(type->token, "type ", "has type parameters, and those cannot be given yet: "
+                                                         "name the type itself instead.");
+    } else if (!known && cls && strcasecmp(cls, type->token->value) != 0) {
+        if (!quiet) pascal_semantic_error_count++; // an alias of something unknown: said where it is declared
+    } else if (!known || (!cls && !isTypeOfAFile(type->token->value))) {
+        if (!quiet) reportNoSuchType(type->token);
+    } else if (type->child_count > 0) {
+        if (!quiet) reportTypeName(type->token, "type ", "has no type parameters.");
+    } else if (cls) {
+        if (strcasecmp(cls, type->token->value) != 0) setTokenText(type->token, cls);
+    } else if (meaning) {
+        setTypeAST(type, meaning->var_type);
+    }
+}
+
+/* The type of a variable, a result or an element. The parser takes each name for that of a class, whose
+ * objects are pointers; for an alias of another type there is no pointer. */
+static AST *settledValueType(AST *type, bool quiet) {
+    AST *name = type && type->type == AST_POINTER_TYPE ? type->right : type;
+    if (!name || name->type != AST_TYPE_REFERENCE || !name->token || !name->token->value) return type;
+    if (isGenericTypeName(name->token->value)) return type;
+    const char *cls;
+    bool known;
+    meaningOfType(name, &cls, &known);
+    settleTypeReference(name, quiet);
+    if (!known) return type;
+    if (cls && type == name) {
+        setTypeAST(name, TYPE_RECORD);
+        type = newASTNode(AST_POINTER_TYPE, NULL);
+        setTypeAST(type, TYPE_POINTER);
+        setRight(type, name);
+    } else if (!cls && type != name) {
+        type->right = NULL;
+        freeAST(type);
+        type = name;
+        type->parent = NULL;
+    }
+    return type;
+}
+
+/* The type of a variable and so on, which settledValueType() has seen with it. */
+static bool isTypeOfValue(const AST *type) {
+    const AST *of = type->parent;
+    return of && of->right == type &&
+           (of->type == AST_VAR_DECL || of->type == AST_FUNCTION_DECL || of->type == AST_ARRAY_TYPE);
+}
+
+static bool openTypeParameters(AST *node) {
+    AST *params = node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL ? node->left
+                : node->type == AST_TYPE_DECL ? node->extra : NULL;
+    if (!params || params->type != AST_COMPOUND) return false;
+    pushGenericFrame();
+    for (int i = 0; i < params->child_count; i++) {
+        const AST *param = params->children[i];
+        if (param && param->token && param->token->value) addGenericTypeName(param->token->value);
+    }
+    return true;
+}
+
+static void settleTypes(AST *node, bool quiet) {
+    if (!node || astNoRoomFor(node)) return;
+    bool framed = openTypeParameters(node);
+    AST *settled;
+    switch (node->type) {
+        case AST_VAR_DECL:
+        case AST_FUNCTION_DECL:
+        case AST_ARRAY_TYPE:
+            settled = settledValueType(node->right, quiet);
+            if (settled != node->right) setRight(node, settled);
+            if (settled && settled->type == AST_TYPE_REFERENCE && node->type != AST_ARRAY_TYPE) {
+                setTypeAST(node, settled->var_type);
+            } else if (settled && settled->type == AST_POINTER_TYPE && node->type != AST_ARRAY_TYPE) {
+                setTypeAST(node, TYPE_POINTER);
+            }
+            for (int i = 0; node->type == AST_VAR_DECL && i < node->child_count; i++) {
+                if (node->children[i] && node->children[i]->type == AST_VARIABLE) {
+                    setTypeAST(node->children[i], node->var_type);
+                }
+            }
+            break;
+        case AST_TYPE_REFERENCE:
+            // The class that another extends is for linkParents() to find
+            if (isTypeOfValue(node) || (node->parent && (node->parent->type == AST_RECORD_TYPE ||
+                (node->parent->type == AST_POINTER_TYPE && isTypeOfValue(node->parent))))) break;
+            settleTypeReference(node, quiet);
+            break;
+        case AST_RECORD_TYPE:
+            if (node->extra && node->extra->token && node->extra->token->value) {
+                AST named = {.type = AST_TYPE_REFERENCE, .token = node->extra->token};
+                const char *cls;
+                bool known;
+                meaningOfType(&named, &cls, &known);
+                const char *why = quiet ? NULL : whyOutOfReach(node->extra->token->value);
+                if (why) reportTypeName(node->extra->token, "class ", why);
+                if (known && cls && strcasecmp(cls, node->extra->token->value) != 0) setTokenText(node->extra->token, cls);
+            }
+            break;
+        case AST_NEW:
+            if (node->token && node->token->value) {
+                AST named = {.type = AST_TYPE_REFERENCE, .token = node->token};
+                const char *cls;
+                bool known;
+                meaningOfType(&named, &cls, &known);
+                const char *why = quiet ? NULL : whyOutOfReach(node->token->value);
+                if (why) {
+                    reportTypeName(node->token, "class ", why);
+                } else if (!known && !isGenericTypeName(node->token->value)) {
+                    reportTypeName(node->token, "class ", "is not in scope.");
+                } else if (!known || !cls) {
+                    reportTypeName(node->token, "", "is not a class: 'new' makes objects of classes only.");
+                } else if (strcasecmp(cls, node->token->value) != 0) {
+                    setTokenText(node->token, cls);
+                }
+            }
+            break;
+        case AST_TYPE_DECL:
+            if (node->left && node->left->type == AST_RECORD_TYPE && node->token && node->token->value) {
+                AST *copy = lookupType(node->token->value);
+                if (copy && copy != node->left && copy->type == AST_RECORD_TYPE) settleTypes(copy, true);
+            }
+            break;
+        default:
+            break;
+    }
+    settleTypes(astOwnLeft(node), quiet);
+    settleTypes(node->right, quiet);
+    settleTypes(node->extra, quiet);
+    for (int i = 0; i < node->child_count; i++) settleTypes(node->children[i], quiet);
+    if (framed) popGenericFrame();
+}
+
+/* The table of functions keeps a copy of each, from which a call takes the types, and which is compiled
+ * when the call comes first. */
+static void refreshRoutineCopies(AST *node, HashTable *table, const char *module) {
+    if (!node || astNoRoomFor(node)) return;
+    if (node->type == AST_MODULE && node->token) module = node->token->value;
+    if (node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) {
+        const char *name = node->token ? node->token->value : NULL;
+        if (table && name && !strchr(name, '.')) {
+            char *qualified = module ? makeQualifiedName(module, name) : NULL;
+            Symbol *sym = hashTableLookup(table, qualified ? qualified : name);
+            if (sym && !sym->is_alias && sym->type_def &&
+                !(node->is_forward_decl && !sym->type_def->is_forward_decl)) {
+                freeAST(sym->type_def);
+                sym->type_def = copyAST(node);
+                if (node->type == AST_FUNCTION_DECL) sym->type = node->var_type;
+            }
+            free(qualified);
+        }
+        table = (HashTable *)node->symbol_table;
+        module = NULL;
+    }
+    refreshRoutineCopies(astOwnLeft(node), table, module);
+    refreshRoutineCopies(node->right, table, module);
+    refreshRoutineCopies(node->extra, table, module);
+    for (int i = 0; i < node->child_count; i++) refreshRoutineCopies(node->children[i], table, module);
+}
+
+static int declarationLine(AST *decl);
 
 static AST *findEnclosingCompound(AST *node);
 
@@ -2642,56 +3843,6 @@ static bool isSelfInitializingDeclarationUse(AST *decl, AST *useNode) {
         return decl->left && reaNodeIsDescendant(decl->left, useNode);
     }
     return false;
-}
-
-static void ensureExceptionGlobals(AST *root) {
-    if (!root || !astContainsExceptions(root)) {
-        return;
-    }
-    AST *decls = getDeclsCompound(root);
-    if (!decls) return;
-
-    bool hasPending = false;
-    bool hasValue = false;
-    for (int i = 0; i < decls->child_count; i++) {
-        AST *child = decls->children[i];
-        if (!child || child->type != AST_VAR_DECL) continue;
-        for (int j = 0; j < child->child_count; j++) {
-            AST *varNode = child->children[j];
-            if (!varNode || !varNode->token || !varNode->token->value) continue;
-            if (strcasecmp(varNode->token->value, "__rea_exc_pending") == 0) {
-                hasPending = true;
-            } else if (strcasecmp(varNode->token->value, "__rea_exc_value") == 0) {
-                hasValue = true;
-            }
-        }
-    }
-
-    if (!hasPending) {
-        AST *pendingDecl = newASTNode(AST_VAR_DECL, NULL);
-        Token *pendingTok = newToken(TOKEN_IDENTIFIER, "__rea_exc_pending", 0, 0);
-        AST *pendingVar = newASTNode(AST_VARIABLE, pendingTok);
-        setTypeAST(pendingVar, TYPE_BOOLEAN);
-        AST *pendingType = cloneTypeForVar(TYPE_BOOLEAN, NULL, 0);
-        addChild(pendingDecl, pendingVar);
-        setRight(pendingDecl, pendingType);
-        setTypeAST(pendingDecl, TYPE_BOOLEAN);
-        setLeft(pendingDecl, createBooleanLiteral(false, 0));
-        addChild(decls, pendingDecl);
-    }
-
-    if (!hasValue) {
-        AST *valueDecl = newASTNode(AST_VAR_DECL, NULL);
-        Token *valueTok = newToken(TOKEN_IDENTIFIER, "__rea_exc_value", 0, 0);
-        AST *valueVar = newASTNode(AST_VARIABLE, valueTok);
-        setTypeAST(valueVar, TYPE_INT64);
-        AST *valueType = cloneTypeForVar(TYPE_INT64, NULL, 0);
-        addChild(valueDecl, valueVar);
-        setRight(valueDecl, valueType);
-        setTypeAST(valueDecl, TYPE_INT64);
-        setLeft(valueDecl, createNumberLiteral(0, TYPE_INT64, 0));
-        addChild(decls, valueDecl);
-    }
 }
 
 static PSCAL_THREAD_LOCAL ClosureCaptureRegistry gClosureRegistry;
@@ -2994,6 +4145,17 @@ static void freeClassTable(void) {
 /*  Class and method collection                                             */
 /* ------------------------------------------------------------------------- */
 
+/* What is wrong with a class. Aether reports such things before they get here. */
+static void reportClassError(int line, const char *format, const char *a, const char *b) {
+    if (frontendIsAether()) {
+        fprintf(stderr, format, a, b);
+        fputc('\n', stderr);
+    } else {
+        reportReaLineError(line, format, a, b);
+    }
+    pascal_semantic_error_count++;
+}
+
 static void collectClasses(AST *node) {
     if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_TYPE_DECL && node->left && node->left->type == AST_RECORD_TYPE && node->token && node->token->value) {
@@ -3001,6 +4163,7 @@ static void collectClasses(AST *node) {
         if (!ci) return;
         ci->name = strdup(node->token->value);
         ci->line = node->token->line;
+        ci->path = gImportingModulePath;
         ci->ancestors = ANCESTORS_UNKNOWN;
         if (node->left->extra && node->left->extra->token && node->left->extra->token->value) {
             ci->parent_name = strdup(node->left->extra->token->value);
@@ -3030,8 +4193,7 @@ static void collectClasses(AST *node) {
             char *lname = lowerDup(fname);
             if (!lname) continue;
             if (hashTableLookup(ci->fields, lname)) {
-                fprintf(stderr, "Duplicate field '%s' in class '%s'\n", fname, ci->name);
-                pascal_semantic_error_count++;
+                reportClassError(declarationLine(field), "Duplicate field '%s' in class '%s'", fname, ci->name);
                 free(lname);
                 continue;
             }
@@ -3192,8 +4354,7 @@ static void collectMethods(AST *node) {
                 const char *mname = us + 1;
                 ClassInfo *ci = lookupClass(cls);
                 if (!ci) {
-                    fprintf(stderr, "Method '%s' defined for unknown class '%s'\n", mname, cls);
-                    pascal_semantic_error_count++;
+                    reportClassError(node->token->line, "Method '%s' defined for unknown class '%s'", mname, cls);
                 } else {
                     HashTable *methods = ensureClassMethods(ci);
                     if (!methods) {
@@ -3207,8 +4368,7 @@ static void collectMethods(AST *node) {
                         goto recurse; /* continue traversal */
                     }
                     if (hashTableLookup(methods, lname)) {
-                        fprintf(stderr, "Duplicate method '%s' in class '%s'\n", mname, cls);
-                        pascal_semantic_error_count++;
+                        reportClassError(node->token->line, "Duplicate method '%s' in class '%s'", mname, cls);
                         free(lname);
                     } else {
                         Symbol *sym = (Symbol *)calloc(1, sizeof(Symbol));
@@ -3260,7 +4420,7 @@ static void collectMethods(AST *node) {
                 }
                 free(cls);
             }
-        } else if (node->parent && node->parent->type == AST_COMPOUND) {
+        } else if (frontendIsAether() && node->parent && node->parent->type == AST_COMPOUND) {
             /* Handle un-mangled methods; examine first parameter for class type */
             AST *param = (node->child_count > 0) ? node->children[0] : NULL;
             if (!param) {
@@ -3320,8 +4480,8 @@ static void collectMethods(AST *node) {
                         char *lname = lowerDup(fullname + strlen(cls) + 1);
                         if (lname) {
                             if (hashTableLookup(methods, lname)) {
-                                fprintf(stderr, "Duplicate method '%s' in class '%s'\n", fullname + strlen(cls) + 1, cls);
-                                pascal_semantic_error_count++;
+                                reportClassError(node->token->line, "Duplicate method '%s' in class '%s'",
+                                                 fullname + strlen(cls) + 1, cls);
                                 free(lname);
                             } else {
                                 Symbol *sym = (Symbol *)calloc(1, sizeof(Symbol));
@@ -3402,8 +4562,8 @@ static void collectMethods(AST *node) {
                     char *lname = lowerDup(fullname + strlen(cls) + 1);
                     if (lname) {
                         if (hashTableLookup(methods, lname)) {
-                            fprintf(stderr, "Duplicate method '%s' in class '%s'\n", fullname + strlen(cls) + 1, cls);
-                            pascal_semantic_error_count++;
+                            reportClassError(node->token->line, "Duplicate method '%s' in class '%s'",
+                                             fullname + strlen(cls) + 1, cls);
                             free(lname);
                         } else {
                             Symbol *sym = (Symbol *)calloc(1, sizeof(Symbol));
@@ -3459,9 +4619,9 @@ static void linkParents(void) {
             ClassInfo *ci = s->value ? PSCAL_VALUE_PTR(*s->value, ClassInfo) : NULL;
             if (ci && ci->parent_name && !ci->parent) {
                 ci->parent = lookupClass(ci->parent_name);
-                if (!ci->parent) {
-                    fprintf(stderr, "Unknown parent class '%s' for class '%s'\n", ci->parent_name, ci->name);
-                    pascal_semantic_error_count++;
+                if (!ci->parent && !isWrongType(ci->parent_name)) {
+                    reportClassError(ci->line, "Unknown parent class '%s' for class '%s'", ci->parent_name, ci->name);
+                    noteWrongType(ci->parent_name);
                 }
             }
             s = s->next;
@@ -3537,7 +4697,7 @@ static void checkOverrides(void) {
         Symbol *s = class_table->buckets[i];
         while (s) {
             ClassInfo *ci = s->value ? PSCAL_VALUE_PTR(*s->value, ClassInfo) : NULL;
-            if (ci && ci->parent) {
+            if (ci && ci->parent && ci->path == gImportingModulePath) {
                 HashTable *methods = ensureClassMethods(ci);
                 if (!methods) {
                     s = s->next;
@@ -3551,13 +4711,16 @@ static void checkOverrides(void) {
                         while (p && !pm) {
                             HashTable *parentMethods = ensureClassMethods(p);
                             pm = parentMethods ? hashTableLookup(parentMethods, m->name) : NULL;
-                            p = p->parent;
+                            if (!pm) p = p->parent;
                         }
                         if (pm) {
                             AST *childDecl = (AST *)m->type_def;
                             AST *parentDecl = (AST *)pm->type_def;
                             if (!signaturesMatch(childDecl, parentDecl)) {
-                                fprintf(stderr, "Method '%s' in class '%s' does not properly override parent method\n", m->name, ci->name);
+                                reportReaLineError(declarationLine(childDecl),
+                                                   "method '%s' of class '%s' must have the parameters and the result "
+                                                   "that it has in class '%s', which '%s' extends.",
+                                                   m->name, ci->name, p->name, ci->name);
                                 pascal_semantic_error_count++;
                             }
                         }
@@ -3566,6 +4729,37 @@ static void checkOverrides(void) {
                 }
             }
             s = s->next;
+        }
+    }
+}
+
+/* A class may declare a field of the class it extends once more, to let it begin with another value: the two are one
+ * field, which the methods of both use. So it must have the same type, and a constant can't be one. */
+static void checkFieldsDeclaredAgain(void) {
+    for (int i = 0; class_table && i < HASHTABLE_SIZE; i++) {
+        for (Symbol *s = class_table->buckets[i]; s; s = s->next) {
+            ClassInfo *ci = s->value ? PSCAL_VALUE_PTR(*s->value, ClassInfo) : NULL;
+            AST *record = ci && ci->parent && ci->path == gImportingModulePath ? lookupType(ci->name) : NULL;
+            for (int j = 0; record && record->type == AST_RECORD_TYPE && j < record->child_count; j++) {
+                AST *member = record->children[j];
+                bool constant = member && member->type == AST_CONST_DECL;
+                if (!member || (!constant && member->type != AST_VAR_DECL)) continue;
+                const Token *token = constant ? member->token : member->child_count > 0 ? member->children[0]->token : NULL;
+                if (!token || !token->value) continue;
+                const AST *field = classMember(ci->parent->name, token->value, false);
+                const AST *other = classMember(ci->parent->name, token->value, true);
+                if (constant ? field != NULL : other != NULL) {
+                    reportReaLineError(token->line, "'%s' is a %s of class '%s', which '%s' extends, and cannot be a %s here.",
+                                       token->value, constant ? "field" : "constant", ci->parent->name, ci->name,
+                                       constant ? "constant" : "field");
+                    pascal_semantic_error_count++;
+                } else if (!constant && field && !sameType(member->right, field->right)) {
+                    reportReaLineError(token->line, "the field '%s' has another type in class '%s', which '%s' extends: "
+                                                    "the two are one field.",
+                                       token->value, ci->parent->name, ci->name);
+                    pascal_semantic_error_count++;
+                }
+            }
         }
     }
 }
@@ -3664,7 +4858,16 @@ static PSCAL_THREAD_LOCAL int gLastUnknownFieldLine = -1;
 static PSCAL_THREAD_LOCAL char gLastUnknownField[16][160];
 static PSCAL_THREAD_LOCAL int gLastUnknownFieldCount = 0;
 static PSCAL_THREAD_LOCAL const char *gLastUnknownFieldModule = NULL;
+/* Whether `cls` extends a type that an error is reported about: then nobody knows what it has. */
+static bool hasWrongAncestor(const char *cls) {
+    for (ClassInfo *ci = lookupClass(cls); ci && ci->parent_name; ci = ci->parent) {
+        if (isWrongType(ci->parent_name)) return true;
+    }
+    return false;
+}
+
 static void reportUnknownField(int line, const char *field, const char *cls) {
+    if (hasWrongAncestor(cls)) return;
     /* `e.first.c_str()` on a record without `first` visits the access three
      * times (the call's receiver, its type, the argument), so the same
      * FIELD-002 and hint were printed three times for one line (a C++ walk,
@@ -3916,6 +5119,16 @@ static void resolveForwardClassRefsInProcedureTable(void) {
     }
 }
 
+/* The type that the function of `call` returns; NULL when it returns nothing or is not known. */
+static AST *resultTypeOfCall(const AST *call) {
+    if (!call->token || !call->token->value) return NULL;
+    char name[MAX_SYMBOL_LENGTH];
+    lowerCopy(call->token->value, name);
+    const Symbol *sym = resolveSymbolAlias(lookupProcedure(name));
+    const AST *routine = sym ? sym->type_def : NULL;
+    return routine && routine->type == AST_FUNCTION_DECL ? routine->right : NULL;
+}
+
 static const char *resolveExprClass(AST *expr, ClassInfo *currentClass) {
     if (!expr || astNoRoomFor(expr)) return NULL;
     switch (expr->type) {
@@ -3997,15 +5210,213 @@ static const char *resolveExprClass(AST *expr, ClassInfo *currentClass) {
     }
     case AST_NEW:
         return expr->token ? expr->token->value : NULL;
+    case AST_PROCEDURE_CALL: {
+        const AST *type = frontendIsAether() ? NULL : resultTypeOfCall(expr);
+        while (type && (type->type == AST_POINTER_TYPE || type->type == AST_ARRAY_TYPE)) type = type->right;
+        return type && (type->type == AST_TYPE_REFERENCE || type->type == AST_TYPE_IDENTIFIER) && type->token
+                   ? type->token->value : NULL;
+    }
     default:
         return NULL;
     }
 }
 
+static void validateNodeInternal(AST *node, ClassInfo *currentClass);
+
+/* The type of a value that has been looked at, as a declaration would name it; NULL when nothing says. */
+static AST *typeOfValue(AST *value, ClassInfo *cls, int line) {
+    AST *type = value->type == AST_PROCEDURE_CALL ? resultTypeOfCall(value) : NULL;
+    if (!type) type = value->type_def;
+    if (type && type->type == AST_POINTER_TYPE && type->right && type->right->type == AST_TYPE_REFERENCE &&
+        type->right->token && !lookupClass(type->right->token->value)) return NULL; // a character of a string
+    switch (type ? type->type : AST_NOOP) {
+        case AST_TYPE_IDENTIFIER:
+        case AST_TYPE_REFERENCE:
+        case AST_POINTER_TYPE:
+        case AST_PROC_PTR_TYPE:
+        case AST_ARRAY_TYPE:
+            return copyAST(type);
+        default:
+            break;
+    }
+    const char *name = resolveExprClass(value, cls);
+    if (name && lookupClass(name)) {
+        AST *ref = newASTNode(AST_TYPE_REFERENCE, newToken(TOKEN_IDENTIFIER, name, line, 0));
+        setTypeAST(ref, TYPE_RECORD);
+        AST *pointer = newASTNode(AST_POINTER_TYPE, NULL);
+        setTypeAST(pointer, TYPE_POINTER);
+        setRight(pointer, ref);
+        return pointer;
+    }
+    return value->var_type == TYPE_POINTER ? NULL : cloneTypeForVar(value->var_type, NULL, line);
+}
+
+/* A variable that expandMatch() made takes the type of its value, which can be told by now. */
+static void settleMatchVariable(AST *decl, ClassInfo *cls) {
+    AST *value = decl->left, *var = decl->children[0];
+    validateNodeInternal(value, cls);
+    annotateTypes(value, findEnclosingFunction(decl), gProgramRoot);
+    AST *type = typeOfValue(value, cls, var->token->line);
+    if (type && type->type == AST_ARRAY_TYPE) {
+        reportReaLineError(var->token->line, "'match' cannot compare a whole array.");
+        pascal_semantic_error_count++;
+    }
+    if (!type) {
+        type = newASTNode(AST_TYPE_REFERENCE, newToken(TOKEN_IDENTIFIER, "?", var->token->line, 0));
+        setTypeAST(type, TYPE_UNKNOWN);
+    }
+    setRight(decl, type);
+    setTypeAST(decl, type->var_type);
+    setTypeAST(var, type->var_type);
+    validateNodeInternal(var, cls);
+}
+
+/* A default value is worked out where the call is. When a name in it means a local variable there, another one than at
+ * `declared`, the function, that function would get the wrong value. */
+static const char *nameTakenByLocal(AST *value, AST *call, AST *declared) {
+    if (!value || astNoRoomFor(value)) return NULL;
+    if (value->type == AST_VARIABLE && value->token && value->token->value) {
+        AST *decl = findStaticDeclarationInAST(value->token->value, call, gProgramRoot);
+        if (!decl || !findEnclosingFunction(decl)) return NULL;
+        return declared && findStaticDeclarationInAST(value->token->value, declared, gProgramRoot) == decl
+                   ? NULL : value->token->value;
+    }
+    const char *name = nameTakenByLocal(astOwnLeft(value), call, declared);
+    if (!name && value->type != AST_FIELD_ACCESS) name = nameTakenByLocal(value->right, call, declared);
+    for (int i = 0; !name && i < value->child_count; i++) name = nameTakenByLocal(value->children[i], call, declared);
+    return name;
+}
+
+/* Nothing can hold a function: what named one without calling it stopped the program at run time. */
+static void reportFunctionAsValue(const AST *name) {
+    const char *function = name->token->value, *dot = strrchr(function, '.');
+    if (dot) function = dot + 1;
+    reportReaLineError(name->token->line, "'%s' is a function: call it, '%s(...)'.", function, function);
+    pascal_semantic_error_count++;
+}
+
+/* `n.x` and `n.f()` where `n` is a number, a string and so on. */
+static void reportNoMember(int line, const char *kind, const char *member) {
+    if (*kind == 'f' && isBuiltin(member)) {
+        reportReaLineError(line, "'%s' is a function: call it, '.%s()'.", member, member);
+    } else {
+        reportReaLineError(line, "Unknown %s '%s': what stands before the '.' is no object.", kind, member);
+    }
+    pascal_semantic_error_count++;
+}
+
+/* What the program calls the function of `call`: the validation has put the class or the module in front. */
+static void nameOfCall(const AST *call, char *name, size_t size) {
+    const char *full = call->token->value, *dot = strrchr(full, '.');
+    if (call->type != AST_PROCEDURE_CALL || !dot) {
+        snprintf(name, size, "%s", full);
+    } else if (call->i_val == 1) {
+        size_t cls = (size_t)(dot - full);
+        bool constructor = strlen(dot + 1) == cls && strncasecmp(full, dot + 1, cls) == 0;
+        snprintf(name, size, "super%s", constructor ? "" : dot);
+    } else {
+        char prefix[MAX_SYMBOL_LENGTH];
+        snprintf(prefix, sizeof(prefix), "%.*s", (int)(dot - full), full);
+        const ReaModuleBinding *binding = call->left ? NULL : findActiveBinding(prefix);
+        const ReaModuleInfo *module = binding ? binding->module : NULL;
+        bool own = module && (module->in_progress || standsIn(call, module->module_node));
+        snprintf(name, size, "%s", call->left || own ? dot + (dot[1] == '@' ? 2 : 1) : full);
+    }
+}
+
+/* The entry of a function in the tables of the functions around `node`, or else in the program's. */
+static Symbol *lookupRoutineFrom(AST *node, const char *name) {
+    for (AST *outer = findEnclosingFunction(node); outer && !frontendIsAether(); outer = findEnclosingFunction(outer)) {
+        Symbol *sym = outer->symbol_table ? hashTableLookup((HashTable *)outer->symbol_table, name) : NULL;
+        if (sym) return sym;
+    }
+    return lookupProcedure(name);
+}
+
+/* Whether a call gives a function as many values as it takes. For those left out at the end the
+ * function's own are put in. `receiver` is 1 when the first value of the call is the object it is for, and `declared`
+ * the function in this file, if it is there. */
+static void checkArguments(AST *call, AST *routine, int receiver, AST *declared) {
+    char name[MAX_SYMBOL_LENGTH];
+    nameOfCall(call, name, sizeof(name));
+    int hidden = paramIsImplicitSelf(getFunctionParam(routine, 0)) ? 1 : 0;
+    int takes = countFunctionParams(routine) - hidden, gives = call->child_count - receiver;
+    if (gives > takes) {
+        reportReaLineError(call->token->line, "Too many arguments for '%s'.", name);
+        pascal_semantic_error_count++;
+        return;
+    }
+    for (int i = gives; i < takes; i++) {
+        AST *param = getFunctionParam(routine, i + hidden);
+        if (!param || !param->left) {
+            reportReaLineError(call->token->line, "Not enough arguments for '%s'.", name);
+            pascal_semantic_error_count++;
+            return;
+        }
+        const char *taken = nameTakenByLocal(param->left, call, declared);
+        if (taken) {
+            reportReaLineError(call->token->line, "'%s' has a default value that reads '%s', which is a local "
+                               "variable here: give the value.", name, taken);
+            pascal_semantic_error_count++;
+            return;
+        }
+        addChild(call, copyAST(param->left));
+    }
+    const AST *params = routine->left, *types = call->type == AST_PROCEDURE_CALL ? call->extra : NULL;
+    int typeParams = params && params->type == AST_COMPOUND ? params->child_count : 0;
+    if (types && types->type == AST_COMPOUND && types->child_count > 0 && types->child_count != typeParams) {
+        if (typeParams > 0) {
+            reportReaLineError(call->token->line, "'%s' has %d type parameter%s, not %d.", name, typeParams,
+                               typeParams == 1 ? "" : "s", types->child_count);
+        } else {
+            reportReaLineError(call->token->line, "'%s' has no type parameters.", name);
+        }
+        pascal_semantic_error_count++;
+    }
+}
+
+/* `new C(...)` runs the constructor of C itself; that of a class above it is for `super(...)`. */
+static void checkConstruction(AST *node) {
+    ClassInfo *ci = node->token && node->token->value ? lookupClass(node->token->value) : NULL;
+    char name[MAX_SYMBOL_LENGTH];
+    if (!ci || !ci->methods) return;
+    lowerCopy(ci->name, name);
+    Symbol *own = hashTableLookup(ci->methods, name);
+    if (own && own->type_def) {
+        checkArguments(node, own->type_def, 0, NULL);
+    } else if (node->child_count > 0) {
+        reportReaLineError(node->token->line, "class '%s' has no constructor of its own, so 'new' takes no arguments "
+                           "for it.", ci->name);
+        pascal_semantic_error_count++;
+    }
+}
+
+/* Refuses to change a constant. `target` is what an assignment, or a routine such as inc(), writes to. */
+static void checkNotConstant(AST *target, ClassInfo *clsContext) {
+    while (target && target->type == AST_ARRAY_ACCESS && !frontendIsAether()) target = target->left;
+    if (!target) return;
+    if (target->type == AST_VARIABLE && target->token && target->token->value) {
+        if (!frontendIsAether()) return; // settleName() has seen it
+        const char *name = target->token->value;
+        AST *decl = findStaticDeclarationInAST(name, target, gProgramRoot);
+        if (decl && decl->type == AST_CONST_DECL) reportConstWrite(target->token->line, name, NULL);
+    } else if (!frontendIsAether() && target->type == AST_FIELD_ACCESS && target->right && target->right->token) {
+        ClassInfo *ci = lookupClass(resolveExprClass(target->left, clsContext));
+        if (ci && lookupConstMember(ci, target->right->token->value)) {
+            reportConstWrite(target->right->token->line, target->right->token->value, NULL);
+        }
+    }
+}
+
 static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
     if (!node || astNoRoomFor(node)) return;
+    if (node->type == AST_VAR_DECL && !node->right && node->left && !frontendIsAether()) {
+        settleMatchVariable(node, currentClass);
+        return;
+    }
 
     ClassInfo *clsContext = currentClass;
+    const AST *seen = NULL; // the object of a field or a method, which was looked at first
     bool pushedGenericFrame = false;
     if (node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) {
         AST *generics = node->left;
@@ -4042,20 +5453,14 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             memcpy(buf, fullname, len);
             buf[len] = '\0';
             clsContext = lookupClass(buf);
-        } else {
+        } else if (frontendIsAether() || !findEnclosingFunction(node)) {
             clsContext = NULL;
         }
     }
 
-    if (node->type == AST_ASSIGN) {
-        AST *lhs = node->left;
-        if (lhs && lhs->type == AST_VARIABLE && lhs->token && lhs->token->value) {
-            const char *name = lhs->token->value;
-            AST *decl = findStaticDeclarationInAST(name, lhs, gProgramRoot);
-            if (decl && decl->type == AST_CONST_DECL) {
-                reportConstWrite(lhs->token->line, name, NULL);
-            }
-        }
+    if (node->type == AST_ASSIGN) checkNotConstant(node->left, clsContext);
+    for (int i = 0; node->type == AST_PROCEDURE_CALL && i < node->child_count; i++) {
+        if (callChangesArgument(node, i)) checkNotConstant(node->children[i], clsContext);
     }
 
     if (node->type == AST_VARIABLE && node->token && node->token->value) {
@@ -4196,7 +5601,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                 }
                 cursor = cursor->parent;
             }
-            if (!decl) {
+            if (!decl && frontendIsAether()) {
                 decl = findVarDeclAnywhere(gProgramRoot, ident, referenceLine);
                 if (decl && isSelfInitializingDeclarationUse(decl, node)) {
                     decl = NULL;
@@ -4236,6 +5641,12 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             toLowerString(lowered);
             Symbol *proc_sym = lookupProcedure(lowered);
             if (proc_sym && proc_sym->is_defined) {
+                if (pushedGenericFrame) popGenericFrame();
+                return;
+            }
+            const AST *routine = proc_sym && !frontendIsAether() ? resolveSymbolAlias(proc_sym)->type_def : NULL;
+            if (routine && (routine->type == AST_FUNCTION_DECL || routine->type == AST_PROCEDURE_DECL)) {
+                reportFunctionAsValue(node);
                 if (pushedGenericFrame) popGenericFrame();
                 return;
             }
@@ -4282,8 +5693,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                 ReaModuleExport *firstExport = NULL;
                 int matches = countAccessibleExports(ident, gActiveBindings, &firstModule, &firstExport);
                 if (matches == 1 && firstModule && firstExport) {
-                    if (frontendIsAether() && firstExport->kind == REA_MODULE_EXPORT_CONST && node->parent &&
-                        node->parent->type == AST_ASSIGN && node->parent->left == node) {
+                    if (firstExport->kind == REA_MODULE_EXPORT_CONST && isChanged(node)) {
                         reportConstWrite(node->token->line, firstExport->name ? firstExport->name : ident,
                                          firstModule->name ? firstModule->name : "(unknown)");
                         if (pushedGenericFrame) popGenericFrame();
@@ -4299,10 +5709,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                             free(qualified);
                         }
 
-                        if (node->type_def) {
-                            freeAST(node->type_def);
-                            node->type_def = NULL;
-                        }
+                        node->type_def = NULL;
                         AST *typeNode = firstExport->decl ? firstExport->decl->right : NULL;
                         if (firstExport->kind == REA_MODULE_EXPORT_CONST) {
                             node->var_type = firstExport->decl ? firstExport->decl->var_type : TYPE_UNKNOWN;
@@ -4323,6 +5730,10 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                        ident);
                 } else if (matches > 1) {
                     reportAmbiguousExport(node->token->line, ident);
+                } else if (!frontendIsAether() && isClassName(ident)) {
+                    const char *why = whyOutOfReach(ident);
+                    reportReaLineError(node->token->line, "%s'%s' %s", why ? "class " : "", ident,
+                                       why ? why : "is a class and not an object.");
                 } else {
                     gNotInScopeUse = node;
                     reportReaNotInScope(node->token->line, ident);
@@ -4360,10 +5771,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                 } else {
                                     free(qualified);
                                 }
-                                if (node->type_def) {
-                                    freeAST(node->type_def);
-                                    node->type_def = NULL;
-                                }
+                                node->type_def = NULL;
                                 AST *typeNode = firstExport->decl ? firstExport->decl->right : NULL;
                                 node->var_type = firstExport->decl ? firstExport->decl->var_type : TYPE_UNKNOWN;
                                 if (node->var_type == TYPE_UNKNOWN && typeNode) {
@@ -4389,19 +5797,19 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
 
         if (decl && (decl->type == AST_FUNCTION_DECL || decl->type == AST_PROCEDURE_DECL)) {
             AST *enclosing = findEnclosingFunction(decl);
-            if (enclosing && closureCapturesOuterScope(decl)) {
-                bool partOfCall = false;
-                AST *parent = node->parent;
-                if (parent && parent->type == AST_PROCEDURE_CALL && parent->token && node->token &&
-                    parent->token->value && node->token->value &&
-                    strcasecmp(parent->token->value, node->token->value) == 0) {
-                    partOfCall = true;
-                }
-                if (!partOfCall) {
-                    reportReaLineError(node->token->line,
-                                       "closure captures a local value that would escape its lifetime.");
-                    pascal_semantic_error_count++;
-                }
+            bool partOfCall = false;
+            AST *parent = node->parent;
+            if (parent && parent->type == AST_PROCEDURE_CALL && parent->token && node->token &&
+                parent->token->value && node->token->value &&
+                strcasecmp(parent->token->value, node->token->value) == 0) {
+                partOfCall = true;
+            }
+            if (!partOfCall && enclosing && closureCapturesOuterScope(decl)) {
+                reportReaLineError(node->token->line,
+                                   "closure captures a local value that would escape its lifetime.");
+                pascal_semantic_error_count++;
+            } else if (!partOfCall && !frontendIsAether()) {
+                reportFunctionAsValue(node);
             }
         }
     }
@@ -4414,84 +5822,25 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             if (pushedGenericFrame) popGenericFrame();
             return;
         }
+        if (!frontendIsAether()) {
+            seen = node->left;
+            validateNodeInternal(node->left, clsContext);
+        }
         const char *cls = resolveExprClass(node->left, clsContext);
         if (cls) {
             ClassInfo *ci = lookupClass(cls);
             const char *fname = node->right && node->right->token ? node->right->token->value : NULL;
+            if (!ci && fname && !frontendIsAether()) {
+                if (!isWrongType(cls)) reportNoMember(node->right->token->line, "field", fname);
+                if (pushedGenericFrame) popGenericFrame();
+                return;
+            }
             if (ci) {
                 Symbol *fs = lookupField(ci, fname);
                 if (!fs) {
                     noteUnknownField(node, fname, cls);
                 } else if (fs->is_const && fs->value) {
-                    /* Replace field access with constant literal */
-                    Value *v = fs->value;
-                    char buf[64];
-                    Token *tok = NULL;
-                    ASTNodeType newType = AST_NUMBER;
-                    if (VALUE_TYPE(*v) == TYPE_DOUBLE || VALUE_TYPE(*v) == TYPE_REAL ||
-                        VALUE_TYPE(*v) == TYPE_LONG_DOUBLE || VALUE_TYPE(*v) == TYPE_FLOAT) {
-                        snprintf(buf, sizeof(buf), "%Lf", VAL_REAL_LD(*v));
-                        tok = newToken(TOKEN_REAL_CONST, strdup(buf), 0, 0);
-                        newType = AST_NUMBER;
-                    } else if (VALUE_TYPE(*v) == TYPE_BOOLEAN) {
-                        const char *lex = VAL_INT(*v) ? "true" : "false";
-                        tok = newToken(VAL_INT(*v) ? TOKEN_TRUE : TOKEN_FALSE,
-                                       strdup(lex), 0, 0);
-                        newType = AST_BOOLEAN;
-                    } else if (VALUE_TYPE(*v) == TYPE_STRING) {
-                        // Two-level check: v->s_val (the StringObj wrapper)
-                        // can itself be NULL, not just its buffer -- must
-                        // not evaluate AS_STRING(*v) (dereferences s_val)
-                        // before confirming the wrapper exists.
-                        StringObj *v_str_obj = PSCAL_VALUE_PTR(*v, StringObj);
-                        const char *str_content = (v_str_obj && v_str_obj->buffer) ? v_str_obj->buffer : NULL;
-                        tok = newToken(TOKEN_STRING_CONST,
-                                       str_content ? strdup(str_content) : strdup(""),
-                                       0, 0);
-                        newType = AST_STRING;
-                    } else if (VALUE_TYPE(*v) == TYPE_CHAR) {
-                        char chbuf[2] = {(char)AS_CHAR(*v), '\0'};
-                        tok = newToken(TOKEN_STRING_CONST, strdup(chbuf), 0, 0);
-                        newType = AST_STRING;
-                    } else if (VALUE_TYPE(*v) == TYPE_ENUM && PSCAL_VALUE_PTR(*v, EnumObj) && PSCAL_VALUE_PTR(*v, EnumObj)->enum_name) {
-                        tok = newToken(TOKEN_IDENTIFIER,
-                                       strdup(PSCAL_VALUE_PTR(*v, EnumObj)->enum_name), 0, 0);
-                        newType = AST_ENUM_VALUE;
-                    } else if (isIntlikeType(VALUE_TYPE(*v))) {
-                        snprintf(buf, sizeof(buf), "%lld", (long long)VAL_INT(*v));
-                        tok = newToken(TOKEN_INTEGER_CONST, strdup(buf), 0, 0);
-                        newType = AST_NUMBER;
-                    }
-                    if (tok) {
-                        if (node->left) freeAST(node->left);
-                        if (node->right) freeAST(node->right);
-                        node->left = node->right = node->extra = NULL;
-                        node->child_count = 0;
-                        node->children = NULL;
-                        node->token = tok;
-                        node->type = newType;
-                        setTypeAST(node, VALUE_TYPE(*v));
-                        switch (VALUE_TYPE(*v)) {
-                            case TYPE_STRING: {
-                                StringObj *v_str_obj2 = PSCAL_VALUE_PTR(*v, StringObj);
-                                node->i_val = (v_str_obj2 && v_str_obj2->buffer) ? (int)strlen(v_str_obj2->buffer) : 0;
-                                break;
-                            }
-                            case TYPE_CHAR:
-                                node->i_val = 1;
-                                break;
-                            case TYPE_BOOLEAN:
-                                node->i_val = VAL_INT(*v) ? 1 : 0;
-                                break;
-                            case TYPE_ENUM: {
-                                EnumObj *v_enum_obj = PSCAL_VALUE_PTR(*v, EnumObj);
-                                node->i_val = v_enum_obj ? v_enum_obj->ordinal : 0;
-                                break;
-                            }
-                            default:
-                                break;
-                        }
-                    }
+                    becomeLiteral(node, fs->value);
                 } else if (fs->type_def) {
                     node->var_type = fs->type_def->var_type;
                     node->type_def = copyAST(fs->type_def);
@@ -4499,12 +5848,15 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             }
         }
     } else if (node->type == AST_PROCEDURE_CALL) {
-        if (handleModuleCall(node)) {
-            if (moduleFromExpression(node->left)) {
-                if (pushedGenericFrame) popGenericFrame();
-                return;
-            }
+        if (handleModuleCall(node) && node->left) { // the module has no such function, which has been said
+            if (pushedGenericFrame) popGenericFrame();
+            return;
         }
+        if (!frontendIsAether() && node->left && node->child_count > 0 && node->children[0] == node->left) {
+            seen = node->left;
+            validateNodeInternal(node->left, clsContext);
+        }
+        bool isUnknown = false; // and reported: no need to count what it is given
         bool qualifiedModuleCallResolved = false;
         if (!node->left && node->token && node->token->value) {
             const char *dot = strchr(node->token->value, '.');
@@ -4520,13 +5872,9 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                         ReaModuleExport *exp = findModuleExport(binding->module, member);
                         /* The module's own call of a function it keeps to itself, named by
                          * qualifyOwnCalls(). */
-                        AST *own = !exp && frontendIsAether() && binding->module->in_progress
-                                       ? ownModuleFunction(binding->module, member) : NULL;
+                        AST *own = !exp ? ownModuleFunction(binding->module, member, node) : NULL;
                         if (own) {
-                            if (node->type_def) {
-                                freeAST(node->type_def);
-                                node->type_def = NULL;
-                            }
+                            node->type_def = NULL;
                             if (own->type == AST_FUNCTION_DECL) {
                                 node->var_type = own->var_type;
                                 node->type_def = own->right ? copyAST(own->right) : NULL;
@@ -4545,10 +5893,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                             free(node->token->value);
                             node->token->value = qualified;
                             node->token->length = strlen(qualified);
-                            if (node->type_def) {
-                                freeAST(node->type_def);
-                                node->type_def = NULL;
-                            }
+                            node->type_def = NULL;
                             if (exp->kind == REA_MODULE_EXPORT_FUNCTION && exp->decl) {
                                 node->var_type = exp->decl->var_type;
                                 node->type_def = exp->decl->right ? copyAST(exp->decl->right) : NULL;
@@ -4572,15 +5917,13 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
             if (!callDecl) {
                 callDecl = findGlobalFunctionDecl(node->token->value);
             }
-            if (!callDecl) {
-                AST *scope = node->parent;
-                while (scope && scope->type != AST_FUNCTION_DECL && scope->type != AST_PROCEDURE_DECL) {
-                    scope = scope->parent;
-                }
-                if (scope) {
-                    AST *body = (scope->type == AST_FUNCTION_DECL) ? scope->extra : scope->right;
-                    callDecl = findFunctionInSubtree(body, node->token->value);
-                }
+            for (AST *scope = findEnclosingFunction(node); !callDecl && scope; scope = findEnclosingFunction(scope)) {
+                callDecl = findFunctionInSubtree(getFunctionBody(scope), node->token->value);
+                if (frontendIsAether()) break;
+            }
+            // One in a block outside of all functions
+            if (!callDecl && !frontendIsAether() && strchr(node->token->value, '@')) {
+                callDecl = findFunctionInSubtree(gProgramRoot, node->token->value);
             }
             if (callDecl && (callDecl->type == AST_FUNCTION_DECL || callDecl->type == AST_PROCEDURE_DECL)) {
                 AST *decl_scope = findEnclosingCompound(callDecl);
@@ -4625,9 +5968,9 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     memcpy(cls, node->token->value, cls_len);
                     cls[cls_len] = '\0';
                     if (lookupClass(cls)) {
-                        fprintf(stderr,
-                                "Legacy method call '%s' is no longer supported; use instance.%s() instead\n",
-                                node->token->value, us + 1);
+                        reportReaLineError(node->token->line,
+                                           "Legacy method call '%s' is no longer supported; use instance.%s() instead",
+                                           node->token->value, us + 1);
                         pascal_semantic_error_count++;
                     }
                 }
@@ -4635,10 +5978,6 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
         }
         if (!callDecl && !node->left && node->token && node->token->value &&
             !qualifiedModuleCallResolved && node->i_val != 1) {
-            char lowered[MAX_SYMBOL_LENGTH * 2];
-            snprintf(lowered, sizeof(lowered), "%s", node->token->value);
-            toLowerString(lowered);
-            Symbol *proc_sym = lookupProcedure(lowered);
             ReaModuleInfo *firstModule = NULL;
             ReaModuleExport *firstExport = NULL;
             int matches = countAccessibleExports(node->token->value, gActiveBindings, &firstModule, &firstExport);
@@ -4652,28 +5991,29 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     free(node->token->value);
                     node->token->value = qualified;
                     node->token->length = strlen(qualified);
-                    if (node->type_def) {
-                        freeAST(node->type_def);
-                        node->type_def = NULL;
-                    }
+                    node->type_def = NULL;
                     if (firstExport->kind == REA_MODULE_EXPORT_FUNCTION && firstExport->decl) {
                         node->var_type = firstExport->decl->var_type;
                         node->type_def = firstExport->decl->right ? copyAST(firstExport->decl->right) : NULL;
                     } else {
                         node->var_type = TYPE_VOID;
                     }
+                    qualifiedModuleCallResolved = true;
                 } else {
                     reportReaLineError(node->token->line,
                                        "'%s' is not callable.",
                                        node->token->value);
                     pascal_semantic_error_count++;
                 }
-            } else if (!isBuiltin(node->token->value) && proc_sym && proc_sym->is_defined) {
-                reportReaNotInScope(node->token->line, node->token->value);
+            } else if (!isBuiltin(node->token->value)) {
+                if (!frontendIsAether() && clsContext && lookupMethod(clsContext, node->token->value)) {
+                    reportReaLineError(node->token->line, "'%s' is a method of this class: call it as 'my.%s(...)'.",
+                                       node->token->value, node->token->value);
+                } else {
+                    reportReaNotInScope(node->token->line, node->token->value);
+                }
                 pascal_semantic_error_count++;
-            } else if (!isBuiltin(node->token->value) && (!proc_sym || !proc_sym->is_defined)) {
-                reportReaNotInScope(node->token->line, node->token->value);
-                pascal_semantic_error_count++;
+                isUnknown = true;
             }
         }
         if (node->i_val == 1) {
@@ -4687,6 +6027,22 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     free(node->token->value);
                     node->token->value = m;
                     node->token->length = strlen(m);
+                }
+            }
+            if (!frontendIsAether() && node->token && node->token->value) {
+                const char *method = strrchr(node->token->value, '.') + 1;
+                char parent[MAX_SYMBOL_LENGTH];
+                snprintf(parent, sizeof(parent), "%.*s", (int)(method - 1 - node->token->value), node->token->value);
+                ClassInfo *ci = lookupClass(parent);
+                if (ci && !lookupMethod(ci, method)) {
+                    isUnknown = true;
+                    pascal_semantic_error_count++;
+                    if (strcasecmp(method, parent) == 0) {
+                        reportReaLineError(node->token->line, "class '%s' has no constructor of its own that 'super(...)' could call.",
+                                           parent);
+                    } else {
+                        reportReaLineError(node->token->line, "Unknown method '%s' on class '%s'.", method, parent);
+                    }
                 }
             }
         } else if (node->left) {
@@ -4703,7 +6059,13 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                 ClassInfo *ci = lookupClass(cls);
                 if (ci) {
                     Symbol *ms = lookupMethod(ci, method);
-                    if (!already && (ms || cls)) {
+                    if (!ms && !frontendIsAether() && !lookupField(ci, method)) {
+                        isUnknown = true;
+                        if (!hasWrongAncestor(cls)) {
+                            reportReaLineError(node->token->line, "Unknown method '%s' on class '%s'.", method, cls);
+                        }
+                        pascal_semantic_error_count++;
+                    } else if (!already && (ms || cls)) {
                         size_t ln = strlen(cls) + 1 + strlen(name) + 1;
                         char *m = (char*)malloc(ln);
                         if (m) {
@@ -4713,6 +6075,12 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                             node->token->length = strlen(m);
                         }
                     }
+                } else if (!frontendIsAether() && !isBuiltin(method) &&
+                           !(strcasecmp(cls, "str") == 0 &&
+                             (strcasecmp(method, "insert") == 0 || strcasecmp(method, "remove") == 0))) {
+                    // `s.length()` is `length(s)`, and a string has two methods, which the compiler knows
+                    isUnknown = true;
+                    if (!isWrongType(cls)) reportNoMember(node->token->line, "method", method);
                 }
             }
             if (node->child_count > 0 && node->children[0] &&
@@ -4734,7 +6102,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                     recv_copy->parent = node;
                 }
             }
-        } else if (currentClass && node->token) {
+        } else if (frontendIsAether() && currentClass && node->token) { // in Rea a bare name never means a method
             Symbol *sym = lookupMethod(currentClass, node->token->value);
             if (sym && sym->type_def && sym->type_def->token && sym->type_def->token->value) {
                 const char *fullname = sym->type_def->token->value;
@@ -4782,12 +6150,30 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                 lower[i] = (char)tolower((unsigned char)lower[i]);
             }
 
-            Symbol *procSym = lookupProcedure(lower);
+            Symbol *procSym = lookupRoutineFrom(node, lower);
             if (procSym && procSym->is_alias && procSym->real_symbol) {
                 procSym = procSym->real_symbol;
             }
 
-            if (procSym && procSym->type_def) {
+            if (!procSym && callDecl && !frontendIsAether() && !node->left &&
+                (callDecl->type == AST_CONST_DECL ||
+                 (callDecl->type == AST_VAR_DECL && callDecl->right && callDecl->right->type != AST_PROC_PTR_TYPE))) {
+                reportReaLineError(node->token->line, "'%s' is not a function.", node->token->value);
+                pascal_semantic_error_count++;
+            } else if (procSym && procSym->type_def && procSym->type_def->is_forward_decl && !node->left &&
+                       !frontendIsAether() && !isUnknown) {
+                const Token *announced = procSym->type_def->token;
+                reportReaLineError(node->token->line, "function '%s' is declared on line %d, but its body is missing.",
+                                   announced ? announced->value : node->token->value, announced ? announced->line : 0);
+                pascal_semantic_error_count++;
+            } else if (procSym && procSym->type_def && !frontendIsAether()) {
+                /* A built-in function has no parameters that could be counted, and `callDecl` may be a variable. */
+                bool own = qualifiedModuleCallResolved ||
+                           (callDecl && (callDecl->type == AST_FUNCTION_DECL || callDecl->type == AST_PROCEDURE_DECL));
+                if (!isUnknown && (own || countFunctionParams(procSym->type_def) > 0)) {
+                    checkArguments(node, procSym->type_def, node->left || node->i_val == 1 ? 1 : 0, own ? callDecl : NULL);
+                }
+            } else if (procSym && procSym->type_def) {
                 AST *decl = procSym->type_def;
                 int totalParams = countFunctionParams(decl);
                 if (totalParams > 0) {
@@ -4806,7 +6192,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                      * it returns: `c.f(2, 3)` passed its values shifted, and `c.f()`
                      * stopped uncoded (Aether D149). */
                     bool extensionMethod = !decl->is_virtual;
-                    if (frontendIsAether() && implicitCount == 1 && node->left && node->child_count > 0 &&
+                    if (implicitCount == 1 && node->left && node->child_count > 0 &&
                         (decl->type == AST_PROCEDURE_DECL || decl->var_type == TYPE_VOID || extensionMethod) &&
                         node->children[0] == node->left && node->child_count != totalParams) {
                         AST *last = getFunctionParam(decl, totalParams - 1);
@@ -4836,8 +6222,7 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                         }
 
                         int requiredArgs = explicitParams - optionalCount;
-                        if (frontendIsAether() &&
-                            (providedArgs < requiredArgs || providedArgs > explicitParams)) {
+                        if (providedArgs < requiredArgs || providedArgs > explicitParams) {
                             /* The names say which value is missing or extra. */
                             char names[256];
                             size_t used = 0;
@@ -4853,16 +6238,6 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
                                                "%s arguments for '%s': it takes %d (%s), and this call gives %d.",
                                                providedArgs < requiredArgs ? "Not enough" : "Too many",
                                                node->token->value, explicitParams, names, providedArgs);
-                            pascal_semantic_error_count++;
-                        } else if (providedArgs < requiredArgs) {
-                            reportReaLineError(node->token->line,
-                                               "Not enough arguments for '%s'.",
-                                               node->token->value);
-                            pascal_semantic_error_count++;
-                        } else if (providedArgs > explicitParams) {
-                            reportReaLineError(node->token->line,
-                                               "Too many arguments for '%s'.",
-                                               node->token->value);
                             pascal_semantic_error_count++;
                         } else if (providedArgs < explicitParams) {
                             for (int idx = providedArgs; idx < explicitParams; idx++) {
@@ -4887,12 +6262,18 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
          * identifiers, so feeding them to the generic AST_VARIABLE check would raise
          * spurious 'not in scope' errors. Returning here also avoids the default
          * recursion that would otherwise walk those field-name nodes. */
+        if (!frontendIsAether()) checkConstruction(node);
         for (int i = 0; i < node->child_count; i++) {
             if (node->children[i]) validateNodeInternal(node->children[i], clsContext);
         }
         if (node->extra && node->extra->type == AST_COMPOUND) {
+            const ClassInfo *made = frontendIsAether() || !node->token ? NULL : lookupClass(node->token->value);
             for (int i = 0; i < node->extra->child_count; i++) {
                 AST *fieldAssign = node->extra->children[i];
+                const Token *field = fieldAssign && fieldAssign->left ? fieldAssign->left->token : NULL;
+                if (made && field && !lookupField((ClassInfo *)made, field->value)) {
+                    noteUnknownField(fieldAssign->left, field->value, made->name);
+                }
                 if (fieldAssign && fieldAssign->right) {
                     validateNodeInternal(fieldAssign->right, clsContext);
                 }
@@ -4956,10 +6337,12 @@ static void validateNodeInternal(AST *node, ClassInfo *currentClass) {
         }
     }
 
-    if (node->left) validateNodeInternal(astOwnLeft(node), recurseContext);
+    if (node->left && node->left != seen) validateNodeInternal(astOwnLeft(node), recurseContext);
     if (node->right) validateNodeInternal(node->right, recurseContext);
     if (node->extra) validateNodeInternal(node->extra, recurseContext);
-    for (int i = 0; i < node->child_count; i++) validateNodeInternal(node->children[i], recurseContext);
+    for (int i = 0; i < node->child_count; i++) {
+        if (!seen || node->children[i] != seen) validateNodeInternal(node->children[i], recurseContext);
+    }
 
     if (pushedGenericFrame) popGenericFrame();
 }
@@ -4986,16 +6369,31 @@ static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings
     reaResolveForwardClassRefs(root);
     resolveForwardClassRefsInProcedureTable();
     resetClosureRegistry();
+    // In a module's file all functions bear the module's name in their table
+    const AST *module = gImportingModulePath ? findModuleNode(root) : NULL;
+    const char *moduleName = module && module->token ? module->token->value : NULL;
+    if (!frontendIsAether()) {
+        settleTypes(root, false);
+        refreshRoutineCopies(root, procedure_table, moduleName);
+        // Whatever else there is to say of a type declared twice may be about the other one
+        if (gTypeDeclaredTwice) {
+            gActiveBindings = previous;
+            return;
+        }
+    }
     collectClasses(root);
     collectMethods(root);
     linkParents();
     if (checkAncestors()) {
         assignVTableSlots();
         checkOverrides();
+        if (!frontendIsAether()) checkFieldsDeclaredAgain();
         addInheritedMethodAliases();
+        if (!frontendIsAether()) refreshProcedureMethodCopies();
         analyzeClosureCaptures(root);
         validateNodeInternal(root, NULL);
         refreshProcedureMethodCopies();
+        if (!frontendIsAether()) refreshRoutineCopies(root, procedure_table, moduleName);
     }
     destroyClosureRegistry();
     /* class_table is intentionally NOT freed here: this function runs once
@@ -5010,17 +6408,14 @@ static void analyzeProgramWithBindings(AST *root, ReaModuleBindingList *bindings
 void reaPerformSemanticAnalysis(AST *root) {
     if (!root) return;
     gLastNotInScopeLine = -1;
+    clearMissingNames();
     gLastNotInScopeCount = 0;
     gLastUnknownFieldLine = -1;
     gLastUnknownFieldCount = 0;
     gLastUnknownFieldModule = NULL;
     gBareAssignCount = 0;
+    gLastTypeNameLine = 0;
     ensureReaSymbolTables();
-    ensureExceptionGlobals(root);
-    AST *rewrittenRoot = desugarNode(root, TYPE_VOID);
-    if (rewrittenRoot) {
-        root = rewrittenRoot;
-    }
     flattenDeclarationCompounds(root);
     gMainProgramRoot = root;
     ReaModuleBindingList mainBindings = {0};
@@ -5042,7 +6437,13 @@ void reaPerformSemanticAnalysis(AST *root) {
             (void)child;
         }
     }
-    analyzeProgramWithBindings(root, &mainBindings);
+    if (!frontendIsAether()) {
+        ReaModuleInfo *own = noteOwnModule(root, &mainBindings);
+        if (!gModuleMissing) settleNamesOf(root, &mainBindings);
+        registerModuleInternalProcedures(own);
+        registerModuleExports(own);
+    }
+    if (!gModuleMissing) analyzeProgramWithBindings(root, &mainBindings);
     freeBindingList(&mainBindings);
     clearGenericTypeState();
     freeDirStack();
@@ -5093,6 +6494,8 @@ void reaSemanticResetState(void) {
     gReaSourcePath = NULL;
     freeDirStack();
     freeClassTable();
+    clearDeclaredTypes();
     gActiveBindings = NULL;
     gProgramRoot = NULL;
+    gModuleMissing = false;
 }

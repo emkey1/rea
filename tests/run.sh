@@ -1393,6 +1393,20 @@ else
     harness_report FAIL "rea_cache_roundtrip" "A cached run of a class/function name collision prints what the compile did" "$details"
 fi
 
+if details=$(python3 "$TESTS_DIR/tools/one_liners.py" "$REA_BIN" "$TESTS_DIR/one_liners.txt" 2>&1); then
+    harness_report PASS "rea_one_liners" "Small programs, malformed ones for the most part, print what one_liners.txt says ($details)"
+else
+    harness_report FAIL "rea_one_liners" "Small programs, malformed ones for the most part, print what one_liners.txt says" "$details"
+fi
+
+if [ ! -d "$TESTS_DIR/../docs" ]; then
+    harness_report SKIP "rea_manual_examples" "The manuals' examples print what the manuals say" "the manuals are not here"
+elif details=$(python3 "$TESTS_DIR/tools/manual_examples.py" "$REA_BIN" "$TESTS_DIR"/../docs/*.md 2>&1); then
+    harness_report PASS "rea_manual_examples" "The manuals' examples print what the manuals say ($details)"
+else
+    harness_report FAIL "rea_manual_examples" "The manuals' examples print what the manuals say" "$details"
+fi
+
 if details=$(rea_module_type_field_access_test); then
     harness_report PASS "rea_module_type_field_access" "Imported module's class type stays resolvable for field access"
 else

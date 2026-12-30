@@ -96,15 +96,9 @@ frontend could reuse.
 - Diagnostics-JSON collector help:-line junk entry — FIXED (2026-07-01):
   `help:` lines now fold into the preceding diagnostic's hint like `hint:`
   lines, so a coded diagnostic is one JSON entry.
-- Unknown-type diagnostics gap (found during the 2026-07-01 forward-reference
-  fix): a field/var typed with a name that never resolves (a typo like
-  `Bogus b;`) still parses silently and only fails at runtime
-  ("makeValueForType called with unhandled type 0"). The post-parse
-  forward-reference pass in parser.c (reaResolveForwardClassRefs) is the
-  natural place to report "unknown type 'X'" at parse time — the blocker is
-  that generic type parameters also appear as unresolved TYPE_UNKNOWN
-  references there, so the pass would need to know which references sit
-  inside a generic scope before it can complain about the rest.
+- Unknown types: FIXED (2026-12-29). `Bogus b;` used to be accepted and to fail at
+  runtime; the semantic pass now refuses each type that a declaration names and nothing
+  declares, and it knows which names are type parameters.
 - Class/function name-collision handling — FULLY RESOLVED (2026-08-11).
   Found while fixing the Aether-side constructor mis-dispatch (pscal-core
   18c8acc), which repaired the constructor half: `new Widget(5)` runs the real
@@ -147,15 +141,7 @@ frontend could reuse.
   pscal-core's cache loader matches each entry to the non-alias routine of
   that exact name. `rea_cache_roundtrip` in tests/run.sh runs the collision
   fixtures twice to pin it, because the fixture loop never loads a cache.
-- Same family, still open: a free function colliding with a *method* name.
-  Methods also publish a bare-name alias (`Widget.tally` -> `tally`,
-  parseFunctionDecl), so a top-level `void tally(int n)` alongside a
-  `Widget.tally()` method resolves the bare call to the method:
-  `tally(9)` reports "argument 1 to 'widget.tally' expects type POINTER but got
-  INT64" (verified 2026-08-11). Unlike the class-name collision this at least
-  fails loudly rather than silently, which is why it was left alone. The repair
-  is the constructor rule generalised: when registering an undotted routine,
-  decline to adopt *any* alias whose target carries a different name, not just
-  `Class.Class` ones. That is a bigger blast radius (module re-exports and
-  forward declarations resolve through the same lookup), so it wants its own
-  change with the full suites behind it.
+- Same family: a free function beside a *method* of the same name. FIXED (2026-12-29).
+  Methods used to publish their bare name too (`Widget.tally` -> `tally`), so
+  `tally(9)` called the method. A method now has no name but `Class.method`, and in Rea a
+  bare name never means one, inside the class neither.

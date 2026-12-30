@@ -102,6 +102,7 @@ set(REA_SOURCES
 # `rea` binary is unused, so skip it.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(rea ${REA_SOURCES})
+    target_compile_definitions(rea PRIVATE FRONTEND_REA)  # its own names for types come first, as in the suite's build
     target_link_libraries(rea PRIVATE pscal_core_static Threads::Threads m)
 
     # ---- Install --------------------------------------------------------------

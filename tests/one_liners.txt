@@ -1,0 +1,3618 @@
+# Small Rea programs and what they print; tools/one_liners.py says how to read and run this table.
+
+# What the parser and the compiler refuse.
+int a = (1 + ; writeln(a);
+    [1] L1: expected a value after '+', found ';'.
+int a = 1 + ; writeln(a);
+    [1] L1: expected a value after '+', found ';'.
+int a = (1; writeln(a);
+    [1] L1: expected ')' after the value in parentheses, found ';'.
+int a = 1 +; writeln("x");
+    [1] L1: expected a value after '+', found ';'.
+int a = * 2; writeln(a);
+    [1] L1: expected a value after '=', found '*'.
+int a = ; writeln(a);
+    [1] L1: expected a value after '=', found ';'.
+int a = 2 2; writeln(a);
+    [1] L1: expected ',' or ';' after the declaration of 'a', found '2'.
+int a = 3 writeln(a);
+    [1] L1: expected ',' or ';' after the declaration of 'a', found 'writeln'.
+writeln(1 + );
+    [1] L1: expected a value after '+', found ')'.
+writeln(1, );
+    [1] L1: expected a value after ',', found ')'.
+writeln((1);
+    [1] L1: expected ',' or ')' after an argument, found ';'.
+writeln(1;
+    [1] L1: expected ',' or ')' after an argument, found ';'.
+if (1 > ) writeln("x");
+    [1] L1: expected a value after '>', found ')'.
+if (true writeln("x");
+    [1] L1: expected ')' after the condition of 'if', found 'writeln'.
+while (false { }
+    [1] L1: expected ')' after the condition of 'while', found '{'.
+int f(int x { return x; } writeln(f(1));
+    [1] L1: expected ',' or ')' after a parameter, found '{'.
+int f(int x) { return x + ; } writeln(f(1));
+    [1] L1: expected a value after '+', found ';'.
+int f(int x) { return x writeln(f(1)); }
+    [1] L1: expected ';' after the value of 'return', found 'writeln'.
+class A { int x } writeln("x");
+    [1] L1: expected ',' or ';' after the declaration of 'x', found '}'.
+class A { int x; writeln("x");
+    [1] L1: expected a type before the name of the method 'writeln' ('void' if it returns nothing), found '('.
+int[3] a; a[1 = 2; writeln(a[1]);
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+int[3] a; a[ ] = 2; writeln("x");
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+int a[3]; a[1 = 2; writeln(a[1]);
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+int a[3]; a[ ] = 2; writeln("x");
+    [1] L1: expected a value after '[', found ']'.
+for (int i = 0; i < 3; i++ writeln(i);
+    [1] L1: expected ')' after the last part of 'for', found 'writeln'.
+for (int i = 0 i < 3; i++) writeln(i);
+    [1] L1: expected ',' or ';' after the declaration of 'i', found 'i'.
+switch (1) { case 1 writeln("x"); }
+    [1] L1: expected ',' or ':' after the value of 'case', found 'writeln'.
+int a = 1; a + ; writeln(a);
+    [1] L1: expected a value after '+', found ';'.
+int a = 1; a = a - ; writeln(a);
+    [1] L1: expected a value after '-', found ';'.
+int a = 1; a = -; writeln(a);
+    [1] L1: expected a value after '-', found ';'.
+int a = 1; a = !; writeln(a);
+    [1] L1: expected a value after '!', found ';'.
+bool b = 1 < ; writeln(b);
+    [1] L1: expected a value after '<', found ';'.
+bool b = true && ; writeln(b);
+    [1] L1: expected a value after '&&', found ';'.
+str s = "a" + ; writeln(s);
+    [1] L1: expected a value after '+', found ';'.
+int a = 1 ? 2; writeln(a);
+    [1] L1: expected ':' and another value after the one after '?', found ';'.
+int a = f(; writeln(a);
+    [1] L1: expected a value after '(', found ';'.
+int g(int a, int a) { return a; } writeln(g(1, 2));
+    [1] L1: duplicate parameter 'a' in function declaration.
+new int(3); writeln("x");
+    [1] L1: expected the name of a class after 'new', found 'int'.
+int x = new int(); writeln(x);
+    [1] L1: expected the name of a class after 'new', found 'int'.
+int x = 3; const int M = x; writeln(M);
+    [1] t.rea:1: the value of a constant must be a constant, and 'x' is a variable.
+1 = 2;
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+"a" = "b";
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+int a = 3; a++ = 4; writeln(a);
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+int a = 3; -a = 4; writeln(a);
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+int a = 3; int b = 4; (a, b); writeln(a);
+    [1] L1: expected ')' after the value in parentheses, found ','.
+int a = 3 = 4; writeln(a);
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+int a b; writeln(a);
+    [1] L1: expected ',' or ';' after the declaration of 'a', found 'b'.
+int a,; writeln(a);
+    [1] L1: expected a name after ',', found ';'.
+int ,a; writeln(a);
+    [1] L1: expected a name after the type 'int', found ','.
+int; writeln("x");
+    [1] L1: expected a name after the type 'int', found ';'.
+int 3; writeln("x");
+    [1] L1: expected a name after the type 'int', found '3'.
+void v; writeln("x");
+    [1] L1: Variable cannot have type void.
+void; writeln("x");
+    [1] L1: expected the name of a function after 'void', found ';'.
+void f; writeln("x");
+    [1] L1: Variable cannot have type void.
+void f() writeln("x");
+    [1] L1: expected '{' and the body of 'f', found 'writeln'.
+int f() => 3; writeln(f());
+    [1] L1: expected '{' and the body of 'f', found '='.
+main() { writeln("m"); }
+    [1] L1: a function needs a type before its name, 'void' if it returns nothing.
+class { int x; }
+    [1] L1: expected the name of the class after 'class', found '{'.
+class 3 { int x; }
+    [1] L1: expected the name of the class after 'class', found '3'.
+class A int x;
+    [1] L1: expected '{' or 'extends' after the name of the class, found 'int'.
+class A { f() { } } writeln("x");
+    [1] L1: expected a type before the name of the method 'f' ('void' if it returns nothing), found '('.
+class A { ~A() { } } writeln("x");
+    [1] L1: the character '~' has no meaning in Rea.
+class A { static int x; } writeln("x");
+    [1] L1: expected a name after the type 'static', found 'int'.
+struct A { int x; };
+    [1] L1: expected ',' or ';' after the declaration of 'A', found '{'.
+enum A { X, Y };
+    [1] L1: expected ',' or ';' after the declaration of 'A', found '{'.
+int[] a; writeln("x");
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+int a[2] = [1, 2, 3]; writeln(a[1]);
+    [1] L1: 'a' has room for 2 values, and there are 3.
+int a[-1]; writeln("x");
+    [1] L1: an array cannot have -1 elements.
+int a[1.5]; writeln("x");
+    [1] L1: Array size must be a constant integer.
+int n = 3; int a[n]; writeln("x");
+    [1] L1: the size of an array must be a constant, and 'n' is a variable.
+int a[2][3]; a[1, 2] = 5; writeln(a[1][2]);
+    [1] L1: expected ']' after the index, found ','.
+int f() { return 3; } f()[0] = 2; writeln("x");
+    [1] L1: Compiler error: Invalid expression cannot be used as a variable reference (L-Value).
+    Compilation failed with errors.
+int x = 5; int* p = nil; writeln(p[0]);
+    [1] L1: expected a name after the type 'int', found '*'.
+int dbl(int x) { return 2 * x; } int (*fp)(int) = &dbl; writeln(fp(4));
+    [1] L1: expected a value after '=', found '&'.
+int apply(int (*g)(int), int x) { return g(x); } int dbl(int x) { return 2 * x; } writeln(apply(dbl, 4));
+    [1] L1: expected the name of a parameter after its type 'int', found '('.
+type alias Fn = int(*)(int); writeln("x");
+    [1] L1: expected ';' after the type, found '('.
+class Box { int v; } Box b = new Box { v 3 }; writeln(b.v);
+    [1] L1: expected ':' after the name of the field, found '3'.
+export int x = 3; writeln(x);
+    [1] L1: 'export' is only valid inside a module.
+module M { export writeln("x"); }
+    [1] L1: 'export' stands before a declaration, and this is none.
+do { writeln("a"); } while (false) writeln("b");
+    [1] L1: expected ';' after the condition of 'do', found 'writeln'.
+if (true) writeln("t") else writeln("e");
+    [1] L1: expected ';' after the statement, found 'else'.
+switch (3) { writeln("a"); case 3: writeln("c"); }
+    [1] L1: expected 'case', 'default' or '}' in the switch, found 'writeln'.
+type alias Row = int[3]; Row r; r[1] = 5; writeln(r[1], " ", length(r));
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+type alias Row = int[3]; Row r; writeln(r);
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+type alias Row = int[3]; Row r = 7; writeln(r);
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+type alias Row = str[3]; Row r; r[0] = "a"; writeln(r[0]);
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+type alias Grid = int[2][3]; Grid g; g[1][2] = 7; writeln(g[1][2]);
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+type alias Row = int[3]; int main() { Row r; r[1] = 5; writeln(r[1]); return 0; }
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+type alias Row = int[3]; class A { Row r; } A a = new A(); a.r[1] = 4; writeln(a.r[1]);
+    [1] L1: a type alias can't stand for an array: give the size where the variable is declared, 'int a[3];'.
+str s = "abc"; str t = s.insert(1, "x"); writeln(t);
+    [1] L1: Compiler error: 'insert' changes the string in place and returns nothing; use strinsert() for a new string.
+    Compilation failed with errors.
+str s = "abc"; s.remove(1); writeln(s);
+    [1] L1: Compiler error: 'remove' takes two arguments: a position and a count.
+    Compilation failed with errors.
+int x = -3; writeln(x.abs(), " ", 5.sqr());
+    [1] L1: expected ',' or ')' after an argument, found '.'.
+int a[2] = [1, 2, 3]; writeln(length(a), " ", a[2]);
+    [1] L1: 'a' has room for 2 values, and there are 3.
+int a[2] = [1, 2, 3]; writeln(a[0], a[1]);
+    [1] L1: 'a' has room for 2 values, and there are 3.
+int main() { int a[2] = [1, 2, 3]; writeln(length(a), a[1]); return 0; }
+    [1] L1: 'a' has room for 2 values, and there are 3.
+class A { int a[2] = [1, 2]; } A x = new A(); writeln(x.a[1]);
+    [1] L1: only an empty array default (= []) is supported for array fields; populate array fields in a constructor or method.
+writeln("abc
+    [1] L1: the text '"abc' has no closing quote on its line.
+writeln("abc);\nwriteln("d");
+    [1] L1: the text '"abc);' has no closing quote on its line.
+writeln('a);
+    [1] L1: the text ''a);' has no closing quote on its line.
+/* open\nwriteln(1);
+    [1] L1: the comment that begins here has no end: '*/' is missing.
+writeln(1); /* open
+    [1] L1: the comment that begins here has no end: '*/' is missing.
+writeln(1); */
+    [1] L1: expected a statement, found '*'.
+int a = 1 @ 2;
+    [1] L1: the character '@' has no meaning in Rea.
+int a = 0x; writeln(a);
+    [1] L1: '0x' is not a number.
+int a = 0b12; writeln(a);
+    [1] L1: '0b12' is not a number.
+int a = 12abc; writeln(a);
+    [1] L1: '12abc' is not a number.
+float a = 1.2.3; writeln(a);
+    [1] L1: expected ',' or ';' after the declaration of 'a', found '.3'.
+float a = 1e; writeln(a);
+    [1] L1: '1e' is not a number.
+writeln(1);\n#endif
+    [1] L2: no #ifdef for this #endif.
+writeln(1);\n#else\nwriteln(2);
+    [1] L2: no #ifdef for this #else.
+break;
+    [1] L1: Compiler error: 'break' statement outside of a loop.
+    Compilation failed with errors.
+continue;
+    [1] L1: Compiler error: 'continue' statement outside of a loop.
+    Compilation failed with errors.
+int f() { break; } f();
+    [1] L1: Compiler error: 'break' statement outside of a loop.
+    Compilation failed with errors.
+if (true) { break; }
+    [1] L1: Compiler error: 'break' statement outside of a loop.
+    Compilation failed with errors.
+else writeln(1);
+    [1] L1: this 'else' has no 'if' before it.
+case 3: writeln(1);
+    [1] L1: this 'case' is in no 'switch' or 'match'.
+default: writeln(1);
+    [1] L1: this 'default' is in no 'switch' or 'match'.
+}
+    [1] L1: this '}' ends nothing: every '{' before it has its own.
+{ writeln(1);
+    [1] L1: expected '}' at the end of the block that begins on line 1, found the end of the file.
+int main() { writeln(1);
+    [1] L1: expected '}' at the end of the block that begins on line 1, found the end of the file.
+( writeln(1);
+    [1] L1: 'write' and 'writeln' give no value: each is a statement of its own.
+) writeln(1);
+    [1] L1: expected a statement, found ')'.
+int main() { return 0; } }
+    [1] L1: this '}' ends nothing: every '{' before it has its own.
+throw 3;
+    [1] L1: 'throw' is not supported: it would not reach its 'catch'. Return an error value instead.
+try { writeln("a"); } writeln("b");
+    [1] L1: expected 'catch' after the block of 'try', found 'writeln'.
+try writeln("a"); catch (int e) { }
+    [1] L1: expected '{' after 'try', found 'writeln'.
+try { writeln("a"); } catch { }
+    [1] L1: expected '(' after 'catch', found '{'.
+catch (int e) { }
+    [1] L1: this 'catch' has no 'try' before it.
+match 3 { case 3 writeln("a"); }
+    [1] L1: expected '->' after the pattern, found 'writeln'.
+match 3 { case 3 -> writeln("a") }
+    [1] L1: expected ';' after the statement, found '}'.
+match { case 3 -> writeln("a"); }
+    [1] L1: expected a value after 'match', found '{'.
+match 3 { writeln("a"); }
+    [1] L1: expected 'case', 'default' or '}' in the match, found 'writeln'.
+match 3 { case -> writeln("a"); }
+    [1] L1: expected a value after 'case', found '->'.
+match 3 { default -> writeln("a"); default -> writeln("b"); }
+    [1] L1: multiple default branches in match statement.
+match 3 { case 3 -> writeln("a");
+    [1] L1: expected '}' at the end of the match that begins on line 1, found the end of the file.
+join; writeln(1);
+    [1] L1: expected a value after 'join', found ';'.
+int t = spawn; writeln(1);
+    [1] L1: expected a value after 'spawn', found ';'.
+int t = spawn 3; writeln(1);
+    [1] L1: spawn expects procedure call, as in 'spawn work()'.
+void w() { writeln("w"); } int t = spawn w; join t;
+    [1] L1: spawn expects procedure call, as in 'spawn work()'.
+void w() { writeln("w"); } int t = spawn w() join t;
+    [1] L1: expected ',' or ';' after the declaration of 't', found 'join'.
+writeln(1 +* 2);
+    [1] L1: expected a value after '+', found '*'.
+writeln(1 2);
+    [1] L1: expected ',' or ')' after an argument, found '2'.
+writeln(1,, 2);
+    [1] L1: expected a value after ',', found ','.
+writeln(, 1);
+    [1] L1: expected a value after '(', found ','.
+writeln "a";
+    [1] L1: expected ';' after the statement, found '"a"'.
+int f(int x,) { return x; } writeln(f(1));
+    [1] L1: expected the type of a parameter, found ')'.
+int f(x) { return x; } writeln(f(1));
+    [1] L1: expected the name of a parameter after its type 'x', as the function has a body here.
+int f(int) { return 1; } writeln(f(1));
+    [1] L1: expected the name of a parameter after its type 'int', as the function has a body here.
+int f(int x int y) { return x; } writeln(f(1, 2));
+    [1] L1: expected ',' or ')' after a parameter, found 'int'.
+int if = 3; writeln(if);
+    [1] L1: expected a name after the type 'int', found 'if'.
+int class = 3;
+    [1] L1: expected a name after the type 'int', found 'class'.
+int myself = 3; writeln(myself);
+    [1] L1: expected a name after the type 'int', found 'myself'.
+my.x = 3;
+    [1] L1: 'my' is the object that a method belongs to: there is none here.
+writeln(myself);
+    [1] L1: 'myself' is the object that a method belongs to: there is none here.
+super(3);
+    [1] L1: 'super' is for the methods of a class that extends another.
+class A { int x; } class B extends A { int y; B() { my.y = super.x; } } B b = new B(); writeln(b.y);
+    [1] L1: expected '(' after 'super.x' (a field of the parent is 'my.x'), found ';'.
+class A { void f() { super(); } } A a = new A(); a.f();
+    [1] L1: 'super' is for the methods of a class that extends another.
+class A { void f() { super.f(); } } A a = new A(); a.f();
+    [1] L1: 'super' is for the methods of a class that extends another.
+class A extends { int x; }
+    [1] L1: expected the name of a class after 'extends', found '{'.
+class A extends B C { int x; }
+    [1] L1: expected '{' after the name of the parent class, found 'C'.
+class A { int x }
+    [1] L1: expected ',' or ';' after the declaration of 'x', found '}'.
+class A { int f() }
+    [1] L1: expected '{' and the body of 'A.f', found '}'.
+class A { int f() { return 1; } int x = f(); } writeln("x");
+    [1] L1: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+class A { int x; void g() { x = 3; writeln(x); } } A a = new A(); a.g();
+    [1] t.rea:1: 'x' is a field of this class: write 'my.x'.
+    t.rea:1: 'x' is a field of this class: write 'my.x'.
+int x = 3 if (x == 3) writeln("three");
+    [1] L1: expected ',' or ';' after the declaration of 'x', found 'if'.
+int x = 3;\nif (x == 3 {\n  writeln("three");\n}
+    [1] L2: expected ')' after the condition of 'if', found '{'.
+int x = 3;\nwhile x < 4 { x++; }
+    [1] L2: expected '(' after 'while', found 'x'.
+for (int i = 0, i < 3, i++) writeln(i);
+    [1] L1: expected ',' or ';' after the declaration of 'i', found '<'.
+for int i = 0; i < 2; i++ { writeln(i); }
+    [1] L1: expected '(' after 'for', found 'int'.
+if x == 3 writeln("a");
+    [1] L1: expected '(' after 'if', found 'x'.
+int x; x := 3; writeln(x);
+    [1] L1: expected ';' after the statement, found ':'.
+int x; x = = 3; writeln(x);
+    [1] L1: expected a value after '=', found '='.
+int x = 1; x =+ 3; writeln(x);
+    [1] L1: expected a value after '=', found '+'.
+int x = 1; x + = 3; writeln(x);
+    [1] L1: expected a value after '+', found '='.
+int x = 1; writeln(+x, -x, - -x, !false);
+    [1] L1: expected a value after '(', found '+'.
+bool b = not true; writeln(b);
+    [1] L1: expected ',' or ';' after the declaration of 'b', found 'true'.
+bool b = true and false or true; writeln(b);
+    [1] L1: expected ',' or ';' after the declaration of 'b', found 'and'.
+writeln(1 <> 2);
+    [1] L1: expected a value after '<', found '>'.
+writeln(1 === 2);
+    [1] L1: expected a value after '==', found '='.
+writeln(1 = 1);
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+uint64 x = 18446744073709551616; writeln(x);
+    [1] L1: the number '18446744073709551616' is too large: an integer has 64 bits.
+int x = 0x1FFFFFFFFFFFFFFFF; writeln(x);
+    [1] L1: the number '0x1FFFFFFFFFFFFFFFF' is too large: an integer has 64 bits.
+int x = 99999999999999999999; writeln(x);
+    [1] L1: the number '99999999999999999999' is too large: an integer has 64 bits.
+float x = 1e400; writeln(x);
+    [1] L1: the number '1e400' is too large for a float.
+float x = 99999999999999999999; writeln(x);
+    [1] L1: the number '99999999999999999999' is too large: an integer has 64 bits.
+int f() { return 3; } writeln((f)());
+    [1] L1: expected ',' or ')' after an argument, found '('.
+int main() { writeln(myself); return 0; }
+    [1] L1: 'myself' is the object that a method belongs to: there is none here.
+int main() { writeln(my); return 0; }
+    [1] L1: 'my' is the object that a method belongs to: there is none here.
+int main() { my.f(); return 0; }
+    [1] L1: 'my' is the object that a method belongs to: there is none here.
+int main() { writeln(my.x); return 0; }
+    [1] L1: 'my' is the object that a method belongs to: there is none here.
+class A { int x = my.y; int y; }
+    [1] t.rea:1: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+class A { int x; void f() { writeln(my.x); } } void g() { my.f(); } g();
+    [1] L1: 'my' is the object that a method belongs to: there is none here.
+class A { int x; int f() { return super.x; } }
+    [1] L1: 'super' is for the methods of a class that extends another.
+class A { int x; } class B extends A { int f() { return super.x; } } B b = new B(); writeln(b.f());
+    [1] L1: expected '(' after 'super.x' (a field of the parent is 'my.x'), found ';'.
+class A { int x; } class B extends A { void f() { super.x = 4; } } B b = new B(); b.f(); writeln(b.x);
+    [1] L1: expected '(' after 'super.x' (a field of the parent is 'my.x'), found '='.
+class A { int x; int g() { return 2; } } class B extends A { int f() { return super.g; } } B b = new B(); writeln(b.f());
+    [1] L1: expected '(' after 'super.g' (a field of the parent is 'my.g'), found ';'.
+class A { int x; } class B extends A { int f() { super; return 1; } } B b = new B(); writeln(b.f());
+    [1] L1: expected '(' or '.' after 'super', found ';'.
+class A { int x; } class B extends A { A f() { return super; } } B b = new B(); writeln(b.f().x);
+    [1] L1: expected '(' or '.' after 'super', found ';'.
+int a[2] = [1, 2, 3, 4]; writeln(a[1]);
+    [1] L1: 'a' has room for 2 values, and there are 4.
+writeln([1, 2, 3][1]);
+    [1] L1: expected ',' or ')' after an argument, found '['.
+int[] f() { return [1, 2]; } writeln(f()[1]);
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+int a[3] = [1, 2, 3]; for (int x : a) writeln(x);
+    [1] L1: expected ',' or ';' after the declaration of 'x', found ':'.
+int x = 4; int a[2] = [x, x + 1, 7]; writeln(a[0], a[1], length(a));
+    [1] L1: 'a' has room for 2 values, and there are 3.
+int main() { int x = 4; int a[2] = [x, x + 1, 7]; writeln(a[0], a[1], length(a)); return 0; }
+    [1] L1: 'a' has room for 2 values, and there are 3.
+
+# What the check of names, types and calls refuses.
+foo x; writeln(1);
+    [1] t.rea:1: type 'foo' is not in scope.
+int a[3]; a a[0] = 1; writeln(a[0]);
+    [1] L1: an array cannot have 0 elements.
+void run() { writeln("run"); } run run();
+    [1] t.rea:1: function 'run' takes or returns something else than line 1 says.
+    t.rea:1: type 'run' is not in scope.
+class C { int v; C(int n) { my.v = n; } } C c = new C(); writeln(c.v);
+    [1] t.rea:1: Not enough arguments for 'C'.
+class C { int v; C(int n) { my.v = n; } } C c = new C(1, 2); writeln(c.v);
+    [1] t.rea:1: Too many arguments for 'C'.
+class C { int v; int add(int n) { return my.v + n; } } C c = new C(); writeln(c.add());
+    [1] t.rea:1: Not enough arguments for 'add'.
+class C { int v; int add(int n) { return my.v + n; } } C c = new C(); writeln(c.add(1, 2));
+    [1] t.rea:1: Too many arguments for 'add'.
+class C { int v; int add(int n) { return my.v + n; } } C c = new C(); writeln(c.nothere(1));
+    [1] t.rea:1: Unknown method 'nothere' on class 'C'.
+class C { int v; } C c = new C(); writeln(c.nothere);
+    [1] t.rea:1: Unknown field 'nothere' on class 'C'.
+class C { int v; } C c = new C(5); writeln(c.v);
+    [1] t.rea:1: class 'C' has no constructor of its own, so 'new' takes no arguments for it.
+class C { int v; int add(int n) { return my.v + n; } } class D extends C { D() { super(); } int add(int n) { return super.add(); } } D d = new D(); writeln(d.add(1));
+    [1] t.rea:1: class 'C' has no constructor of its own that 'super(...)' could call.
+    t.rea:1: Not enough arguments for 'super.add'.
+int f(int n) { return n; } writeln(f());
+    [1] t.rea:1: Not enough arguments for 'f'.
+int f(int n) { return n; } writeln(f(1, 2));
+    [1] t.rea:1: Too many arguments for 'f'.
+void f(foo x) { writeln("f"); } f(1);
+    [1] t.rea:1: type 'foo' is not in scope.
+foo f() { return 1; } writeln(f());
+    [1] t.rea:1: type 'foo' is not in scope.
+class A { foo x; } A a = new A(); writeln("x");
+    [1] t.rea:1: type 'foo' is not in scope.
+int main() { foo x; writeln("m"); return 0; }
+    [1] t.rea:1: type 'foo' is not in scope.
+int main() { foo x = new foo(); writeln("m"); return 0; }
+    [1] t.rea:1: type 'foo' is not in scope.
+class A extends B { int x; } A a = new A(); writeln("x");
+    [1] t.rea:1: Unknown parent class 'B' for class 'A'
+nothere.x = 3; writeln("x");
+    [1] t.rea:1: identifier 'nothere' not in scope.
+int x = nothere; writeln(x);
+    [1] t.rea:1: identifier 'nothere' not in scope.
+int x = nothere(1); writeln(x);
+    [1] t.rea:1: identifier 'nothere' not in scope.
+int x = 1; int x = 2; writeln(x);
+    [1] t.rea:1: duplicate variable 'x' in this scope: line 1 declares it already.
+int f() { return 1; } int f() { return 2; } writeln(f());
+    [1] t.rea:1: function 'f' is defined twice: line 1 has it already.
+int f(); writeln(f());
+    [1] t.rea:1: function 'f' is declared on line 1, but its body is missing.
+int f(int a); int f(int a, int b) { return a + b; } writeln(f(1, 2));
+    [1] t.rea:1: function 'f' takes or returns something else than line 1 says.
+int x = 5; x(); writeln(x);
+    [1] t.rea:1: 'x' is not a function.
+int x = 5; writeln(x.y);
+    [1] t.rea:1: Unknown field 'y': what stands before the '.' is no object.
+const int N = 3; N = 4; writeln(N);
+    [1] t.rea:1: cannot assign to constant 'N'.
+type alias T = foo; T x; writeln("x");
+    [1] t.rea:1: type 'foo' is not in scope.
+class A { int x; int x; } writeln("x");
+    [1] t.rea:1: Duplicate field 'x' in class 'A'
+class A { void f() { } void f() { } } writeln("x");
+    [1] t.rea:1: Duplicate method 'f' in class 'A'
+class A { A() { } A(int x) { } } writeln("x");
+    [1] t.rea:1: Duplicate method 'A' in class 'A'
+int main() { int x = 1; int x = 2; writeln(x); return 0; }
+    [1] t.rea:1: duplicate variable 'x' in this scope: line 1 declares it already.
+int main(int x) { int x = 2; writeln(x); return 0; }
+    [1] t.rea:1: Not enough arguments for 'main'.
+int x = 5; x.y = 3; writeln(x);
+    [1] t.rea:1: Unknown field 'y': what stands before the '.' is no object.
+int x = 5; writeln(x.y());
+    [1] t.rea:1: Unknown method 'y': what stands before the '.' is no object.
+int x = 5; x.y(); writeln(x);
+    [1] t.rea:1: Unknown method 'y': what stands before the '.' is no object.
+int x = 5; int y = 1; writeln(x.y);
+    [1] t.rea:1: Unknown field 'y': what stands before the '.' is no object.
+int f(); int main() { writeln(f()); return 0; }
+    [1] t.rea:1: function 'f' is declared on line 1, but its body is missing.
+class A { int f(); int f() { return 3; } } A a = new A(); writeln(a.f());
+    [1] t.rea:1: Duplicate method 'f' in class 'A'
+void f(int x); int f(int x) { return x; } writeln(f(2));
+    [1] t.rea:1: function 'f' takes or returns something else than line 1 says.
+class C { int v; C(int n) { my.v = n; } } class D extends C { } D d = new D(3); writeln(d.v);
+    [1] t.rea:1: class 'D' has no constructor of its own, so 'new' takes no arguments for it.
+class C { int v; C(int n) { my.v = n; } } class D extends C { D() { super(); } } D d = new D(); writeln(d.v);
+    [1] t.rea:1: Not enough arguments for 'super'.
+new foo(); writeln("x");
+    [1] t.rea:1: class 'foo' is not in scope.
+foo f = nil; writeln("x");
+    [1] t.rea:1: type 'foo' is not in scope.
+class A { int x; } class A { int y; } writeln("x");
+    [1] t.rea:1: class 'A' is declared twice: line 1 has it already.
+class A { int x; } class a { int y; } writeln("x");
+    [1] t.rea:1: class 'a' is declared twice: line 1 has it already.
+class C { int (*fp)(int); } int dbl(int x) { return 2 * x; } C c = new C(); c.fp = dbl; writeln(c.fp(4));
+    [1] t.rea:1: 'dbl' is a function: call it, 'dbl(...)'.
+int dbl(int x) { return 2 * x; } int (*fp)(int) = dbl; writeln(fp(4));
+    [1] t.rea:1: 'dbl' is a function: call it, 'dbl(...)'.
+type alias L<T> = T; L<int> x = 3; writeln(x);
+    [1] t.rea:1: type 'L' has type parameters, and those cannot be given yet: name the type itself instead.
+class Box { int v; } Box b = new Box { w: 3 }; writeln(b.v);
+    [1] t.rea:1: Unknown field 'w' on class 'Box'.
+int x = 1; { int x = 2; int x = 3; writeln(x); }
+    [1] t.rea:1: duplicate variable 'x' in this scope: line 1 declares it already.
+if (true) { int y = 2; int y = 3; writeln(y); }
+    [1] t.rea:1: duplicate variable 'y' in this scope: line 1 declares it already.
+void f() { int y = 2; int y = 3; writeln(y); } f();
+    [1] t.rea:1: duplicate variable 'y' in this scope: line 1 declares it already.
+const int A = 1; const int A = 2; writeln(A);
+    [1] t.rea:1: duplicate constant 'A' in this scope: line 1 declares it already.
+const int A = 1; int A = 2; writeln(A);
+    [1] t.rea:1: duplicate variable 'A' in this scope: line 1 declares it already.
+void f() { const int A = 1; const int A = 2; writeln(A); } f();
+    [1] t.rea:1: duplicate constant 'A' in this scope: line 1 declares it already.
+int f() { return 1; } void f() { } writeln("x");
+    [1] t.rea:1: function 'f' is defined twice: line 1 has it already.
+int f() { int g() { return 1; } int g() { return 2; } return g(); } writeln(f());
+    [1] t.rea:1: function 'g' is defined twice: line 1 has it already.
+int f(int a) { return a; } int f(int a, int b) { return a + b; } writeln(f(1, 2));
+    [1] t.rea:1: function 'f' is defined twice: line 1 has it already.
+module M { export int f() { return 1; } export int f() { return 2; } } writeln("x");
+    [1] t.rea:1: function 'f' is defined twice: line 1 has it already.
+module M { export int v = 3; } writeln(M.v);
+    3
+module M { export int f() { return 1; } } writeln(M.f());
+    1
+module M { int f() { return 1; } } writeln(M.f());
+    [1] t.rea:1: 'f' is not exported from module 'M'.
+match date() { case x -> writeln("x"); }
+    [1] t.rea:1: identifier 'date' not in scope.
+str s = "abc"; writeln(s.size());
+    [1] t.rea:1: Unknown method 'size': what stands before the '.' is no object.
+str s = "abc"; s.clear(); writeln(s);
+    [1] t.rea:1: Unknown method 'clear': what stands before the '.' is no object.
+str s = "abc"; writeln(s.length);
+    [1] t.rea:1: 'length' is a function: call it, '.length()'.
+int a[3]; writeln(a.length);
+    [1] t.rea:1: 'length' is a function: call it, '.length()'.
+int a[3]; a.push(4); writeln(a[0]);
+    [1] t.rea:1: Unknown method 'push': what stands before the '.' is no object.
+char c = 'a'; writeln(c.insert(1, "x"));
+    [1] t.rea:1: Unknown method 'insert': what stands before the '.' is no object.
+int x = 3; x.insert(1, "x"); writeln(x);
+    [1] t.rea:1: Unknown method 'insert': what stands before the '.' is no object.
+class A { str s; } A a = new A(); a.s.insert(1, "q"); writeln(a.s); a.s.nosuch(3);
+    [1] t.rea:1: Unknown method 'nosuch': what stands before the '.' is no object.
+int f() { return 4; } writeln(f().foo());
+    [1] t.rea:1: Unknown method 'foo': what stands before the '.' is no object.
+int f() { return 4; } writeln(f().foo);
+    [1] t.rea:1: Unknown field 'foo': what stands before the '.' is no object.
+class P { int v; } P f() { P p = new P(); p.v = 9; return p; } writeln(f().v, f().foo);
+    [1] t.rea:1: Unknown field 'foo' on class 'P'.
+import "x.rea"; writeln(1);
+    [1] t.rea:1: unable to open module 'x.rea': No such file or directory.
+writeln;
+    [1] t.rea:1: identifier 'writeln' not in scope.
+class A { int x; } A a = A(); writeln(a.x);
+    [1] t.rea:1: 'A' is not a function.
+class A { int x; } writeln(A.x);
+    [1] t.rea:1: 'A' is a class and not an object: 'x' is no constant that it has.
+class A { int x; int g() { return 5; } } writeln(A.g());
+    [1] t.rea:1: 'A' is a class and not an object.
+for (i = 0; i < 2; i++) writeln(i);
+    [1] t.rea:1: identifier 'i' not in scope.
+if (x = 3) writeln("a");
+    [1] t.rea:1: identifier 'x' not in scope.
+class A { int x; int g() { return 2; } } class B extends A { int f() { return super.h(); } } B b = new B(); writeln(b.f());
+    [1] t.rea:1: Unknown method 'h' on class 'A'.
+class A { int g() { return 2; } } class B extends A { int z; } class C extends B { int f() { return super.nosuch(3); } } C c = new C(); writeln(c.f());
+    [1] t.rea:1: Unknown method 'nosuch' on class 'B'.
+class A { int g(int a) { return a; } } class B extends A { int z; } class C extends B { int f() { return super.g(); } } C c = new C(); writeln(c.f());
+    [1] t.rea:1: Not enough arguments for 'super.g'.
+class A { int v; int outer() { int inner(int k) { return my.v + k; } return inner(2); } } A a = new A(); a.v = 3; writeln(a.outer());
+    5
+class A { int x; } class B extends A { B() { super(); my.x = 2; } } B b = new B(); writeln(b.x);
+    [1] t.rea:1: class 'A' has no constructor of its own that 'super(...)' could call.
+class A { int x; } class B extends A { B() { super(3); my.x = 2; } } B b = new B(); writeln(b.x);
+    [1] t.rea:1: class 'A' has no constructor of its own that 'super(...)' could call.
+class A { int x; A(int n) { my.x = n; } } class B extends A { } class C extends B { C() { super(4); } } C c = new C(); writeln(c.x);
+    [1] t.rea:1: class 'B' has no constructor of its own that 'super(...)' could call.
+class A { int x; A(int n) { my.x = n; } } class B extends A { } class C extends B { C() { super(); } } C c = new C(); writeln(c.x);
+    [1] t.rea:1: class 'B' has no constructor of its own that 'super(...)' could call.
+class A { int x = 5; } class B extends A { int f() { return super.x(); } } B b = new B(); writeln(b.f());
+    [1] t.rea:1: Unknown method 'x' on class 'A'.
+
+# What stops while it runs.
+int x = "a"; writeln(x);
+    [1] Runtime error: Type mismatch. Cannot assign STRING to INT64 for symbol 'x'.
+str s = 1; writeln(s);
+    [1] Runtime error: Type mismatch. Cannot assign INTEGER to UNICODESTRING for symbol 's'.
+if ("a") writeln("a");
+    [1] t.rea:1: VM Error: IF condition must be a Boolean or numeric value.
+int x = 5; writeln(x[0]);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+class A { int x; } A a; writeln(a.x);
+    [1] t.rea:1: VM Error: Cannot access field on a nil pointer.
+int x = 5; x[0] = 3; writeln(x);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+int main() { int x = 5; writeln(x[0]); return 0; }
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+int main() { int x = 5; x[0] = 3; writeln(x); return 0; }
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+float x = 5; writeln(x[0]);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+bool x = true; writeln(x[0]);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+int x = 5; writeln(x[0][1]);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+int a[3]; writeln(a[1][2]);
+    [1] t.rea:1: Cannot index this value: it is not an array.
+int a[3]; a[1][2] = 4; writeln(a[1]);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+class A { int x; } A a = new A(); writeln(a[0]);
+    [1] t.rea:1: VM Error: Indexing a pointer, p[i], works only for a pointer to an element of an array (p := @a[k]).
+class A { int x; } A a = new A(); a[0] = 1; writeln("x");
+    [1] t.rea:1: VM Error: Indexing a pointer, p[i], works only for a pointer to an element of an array (p := @a[k]).
+class A { int x; } A a = new A(); writeln(a.x[0]);
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+class A { int x; } A a = new A(); a.x[0] = 1; writeln("x");
+    [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
+int f() { return 3; } writeln(f()[0]);
+    [1] t.rea:1: Cannot index this value: it is not an array.
+match 3 { case "a" -> writeln("a"); default -> writeln("d"); }
+    [1] t.rea:1: Runtime Error: Operands not comparable for operator '='. Left operand: INT64, Right operand: STRING.
+int a[2] = 5; writeln(a[1]);
+    [1] Runtime error: Type mismatch. Cannot assign INTEGER to ARRAY for symbol 'a'.
+int a[2][3] = [1, 2, 3, 4, 5, 6]; writeln(a[1][2], a[0][2]); a[1][0] = 9; writeln(a[1][0], a[0][3]);
+    [1] t.rea:1: Index 3 out of bounds [0..2] in dimension 2.
+    6 3
+
+# What runs.
+writeln("a" "b");
+    ab
+int a = 1;; writeln(a);
+    1
+class C { void speak() { writeln("hi"); } } C c = new C(); c speak();
+int f(); int f() { return 4; } writeln(f());
+    4
+void f() { return 1; } f();
+int f() { } writeln(f());
+    nil
+int f() { return "a"; } writeln(f());
+    a
+bool b = 1; writeln(b);
+    true
+if (1) writeln("one");
+    one
+while (0) { } writeln("done");
+    done
+type alias T = int; T x = 4; writeln(x);
+    4
+int a = 3; a++ + 1; writeln(a);
+    4
+int a = 3; int b = a++; writeln(a, " ", b);
+    4 3
+int a = 3; (a) = 4; writeln(a);
+    4
+int a, b = 4; writeln(a, b);
+    0 4
+class A { int x = 3, y; } A a = new A(); writeln(a.x, a.y);
+    3 0
+class A { int x; }; A a = new A(); writeln(a.x);
+    0
+int a[] = [1, 2]; writeln(a[1]);
+    2
+int a[2][3]; a[1][2] = 5; writeln(a[1][2]);
+    5
+str s = "abc"; writeln(s[1]);
+    a
+str s = "abc"; writeln(s[1][1]);
+    a
+int main() { int x = 1; { int x = 2; writeln(x); } writeln(x); return 0; }
+    2
+    1
+int f() { return 1; } int f = 3; writeln(f);
+    3
+int f = 3; int f() { return 1; } writeln(f);
+    3
+class f { int x; } int f = 3; writeln(f);
+    3
+class A { int f(); } A a = new A(); writeln(a.f());
+    nil
+int f(); class A { int x; } int f() { return 7; } writeln(f());
+    7
+int f(int x) { return x; } int f(int x); writeln(f(2));
+    2
+int f(int); int f(int x) { return x; } writeln(f(2));
+    2
+class C { int f(int a = 3) { return a; } } C c = new C(); writeln(c.f());
+    3
+class C { int f(int a, int b = 3) { return a + b; } } C c = new C(); writeln(c.f(1));
+    4
+int f(int a = 3) { return a; } writeln(f());
+    3
+class C { int v; C(int n = 4) { my.v = n; } } C c = new C(); writeln(c.v);
+    4
+class C { int v; C(int n) { my.v = n; } } class D extends C { } D d = new D(); writeln(d.v);
+    0
+class C { int v; C(int n) { my.v = n; } } class D extends C { D() { super(8); } } D d = new D(); writeln(d.v);
+    8
+T id<T>(T x) { return x; } writeln(id<int>(3));
+    3
+int id<T>(T x) { return 5; } writeln(id<int>(3));
+    5
+int id<T>(T x) { return 5; } writeln(id(3));
+    5
+class Box { int v; } Box b = new Box { v: 3 }; writeln(b.v);
+    3
+class Box { int v; } Box b = new Box { v: 3, }; writeln(b.v);
+    3
+class Box { int v; void Box() { my.v = 9; } } Box b = new Box(); writeln(b.v);
+    9
+class S { int area(); void show() { writeln(my.area()); } } class Q extends S { int area() { return 9; } } S s = new Q(); s.show();
+    9
+for (int i = 0; i < 2; i++) { int j = i; writeln(j); } for (int i = 0; i < 2; i++) { int j = i; writeln(j); }
+    0
+    1
+    0
+    1
+int main() { return 3; }
+int main() { writeln("a"); return 3; } main();
+    a
+void main() { writeln("a"); }
+    a
+int x = 3; x == 3; writeln(x);
+    3
+int x = 3; x + 1; writeln(x);
+    3
+"abc"; writeln("x");
+    x
+nil; writeln("x");
+    x
+int x = 5; { } writeln(x);
+    5
+{ writeln("a"); };
+    a
+do writeln("a"); while (false); writeln("b");
+    a
+    b
+int i = 0; while (i < 3) i++; writeln(i);
+    3
+int i = 0; for (; i < 3; i++) ; writeln(i);
+    3
+int i = 0; for (;;) { i++; if (i > 4) break; } writeln(i);
+    5
+if (false) ; else writeln("e");
+    e
+if (true) { writeln("t"); } else writeln("e");
+    t
+switch (3) { }
+switch (3) { default: }
+switch (3) { default: writeln("d"); }
+    d
+switch (3) { case 1: case 3: writeln("c"); default: writeln("d"); }
+    c
+switch (3) { case 3: { writeln("c"); break; } case 4: writeln("d"); }
+    c
+switch (3) { default: writeln("d"); case 3: writeln("c"); }
+    c
+switch ("b") { case "a": writeln("A"); break; case "b": writeln("B"); break; }
+    B
+switch ('b') { case 'a': writeln("A"); break; case 'b': writeln("B"); break; }
+    B
+switch (3) { case 3: int x = 4; writeln(x); break; case 4: int x = 5; writeln(x); break; }
+    4
+switch (3) { case 3: case 3: writeln("x"); }
+    x
+int k = 3; switch (3) { case k: writeln("k"); break; }
+    k
+int f(int n) { switch (n) { case 1: return 10; case 2: return 20; default: return 0; } } writeln(f(1), f(2), f(3));
+    10 20 0
+T id<T>(T x) { T y = x; return y; } writeln(id(3), id("a"));
+    3 a
+T last<T>(T x) { T y; y = x; return y; } writeln(last(3), last("a"));
+    3 a
+int id<T>(T x) { T y = x; T z = y; if (z == x) return 1; return 0; } writeln(id(3), id("a"));
+    1 1
+class P { int v; } T id<T>(T x) { T y = x; return y; } P p = new P(); p.v = 4; P q = id(p); writeln(q.v);
+    4
+int count<T>(T x) { T a[3]; a[1] = x; return length(a); } writeln(count(3));
+    3
+int count<T>(T x) { T a[3]; a[1] = x; if (a[1] == x) return 1; return 0; } writeln(count(3), count("a"));
+    1 1
+class S { int v; int pick<T>(T x) { return 2; } } S s = new S(); writeln(s.pick(3));
+    2
+int big<T>(T x) { match x { case y if y > 3 -> return 1; default -> return 0; } return 5; } writeln(big(3), big(4));
+    0 1
+int f<T>(T x) { return x; } writeln(f(3) + 1);
+    4
+void show<T>(T x) { writeln(x); } show(3); show("a"); show(2.5); show(true); show('c');
+    3
+    a
+    2.500000
+    true
+    c
+T id<T>(T x) { return x; } match id(3) { case 3 -> writeln("three"); default -> writeln("no"); }
+    three
+T id<T>(T x) { return x; } match id("a") { case "a" -> writeln("A"); case y -> writeln(y); }
+    A
+match nil { case nil -> writeln("nil"); default -> writeln("no"); }
+    nil
+class P { int v; } P p; match p { case nil -> writeln("nil"); default -> writeln("no"); }
+    nil
+class P { int v; } P p = new P(); match p { case nil -> writeln("nil"); case q -> writeln("v", q.v); }
+    v 0
+class P { int v; } class Q { P p; P get() { return my.p; } } Q q = new Q(); match q.get() { case nil -> writeln("nil"); case x -> writeln("v", x.v); }
+    nil
+class P { int v; } class Q { P p; } Q q = new Q(); q.p = new P(); match q.p { case nil -> writeln("nil"); case x -> writeln("v", x.v); }
+    v 0
+class P { int v; } P a[2]; a[1] = new P(); match a[0] { case nil -> writeln("nil"); case x -> writeln("v", x.v); } match a[1] { case nil -> writeln("nil"); case x -> writeln("v", x.v); }
+    nil
+    v 0
+int a[3]; a[1] = 5; match a[1] { case 5 -> writeln("five"); default -> writeln("no"); }
+    five
+str s = "abc"; match s[1] { case 'a' -> writeln("a"); default -> writeln("no"); }
+    a
+str s = "abc"; match length(s) { case 3 -> writeln("3"); default -> writeln("no"); }
+    3
+match upcase('a') { case 'A' -> writeln("A"); case c -> writeln("?", c); }
+    A
+match copy("hello", 1, 2) { case "he" -> writeln("he"); case c -> writeln("?", c); }
+    he
+match 1 < 2 { case true -> writeln("yes"); case false -> writeln("no"); }
+    yes
+match 7 / 2 { case 3 -> writeln("3"); case x -> writeln(x); }
+    3.500000
+match 7.0 / 2 { case 3.5 -> writeln("3.5"); case x -> writeln(x); }
+    3.5
+match "a" + "b" { case "ab" -> writeln("ab"); case x -> writeln(x); }
+    ab
+match -3 { case -3 -> writeln("m3"); case x -> writeln(x); }
+    m3
+match (1 + 2) * 3 { case 9 -> writeln("nine"); case x -> writeln(x); }
+    nine
+match true ? 1 : 2 { case 1 -> writeln("one"); case x -> writeln(x); }
+    one
+int f() { match 3 { case x -> { int f = x * 2; return f; } } return 0; } writeln(f());
+    6
+match 5 { case x if x > 3 && x < 7 -> writeln("mid"); case x -> writeln("out"); }
+    mid
+match 5 { default -> writeln("d"); }
+    d
+match 5 { }
+match 5 { case 5 -> ; }
+match 5 { case 5 -> { } default -> { writeln("no"); } } writeln("end");
+    end
+match 5 { case 4 -> writeln("4"); } writeln("end");
+    end
+int x = 5; match x { case 5 -> x = 6; case 6 -> x = 7; } writeln(x);
+    6
+int n = 0; int next() { n++; return n; } match next() { case 1 -> writeln("1"); case 2 -> writeln("2"); } writeln(n);
+    1
+    1
+match 'c' { case 'a' -> writeln("a"); case 'c' -> writeln("c"); }
+    c
+match getenv("NOTHERE") { case "" -> writeln("empty"); case x -> writeln(x); }
+    empty
+match random(1) { case 0 -> writeln("0"); case x -> writeln(x); }
+    0
+match getenv("NOTHERE") { case x -> { x = "b"; writeln(x); x = "cc"; writeln(x, length(x)); } }
+    b
+    cc 2
+int main() { match getenv("NOTHERE") { case "" -> writeln("empty"); case x -> writeln(x); } match nil { case x -> { x = 3; writeln(x + 1); } } return 0; }
+    empty
+    4
+T id<T>(T x) { return x; } int main() { match id("a") { case "a" -> writeln("A"); case y -> writeln(y); } match id(4) { case y if y > 3 -> writeln("big", y); } return 0; }
+    A
+    big 4
+T first<T>(T a, T b) { T c = a; T d; d = b; c = d; return c; } writeln(first(1, 2), first("x", "y"), first(1.5, 2.5));
+    2 y 2.500000
+int main() { for (int i = 0; i < 2; i++) { match i { case 0 -> writeln("zero"); case x -> { int y = x; writeln(y); } } } return 0; }
+    zero
+    1
+void swap<T>(T a, T b) { T c = a; a = b; b = c; writeln(a, b); } swap(1, 2); swap("p", "q");
+    2 1
+    q p
+int sum<T>(T x) { T y = x; y = y + 1; return y; } writeln(sum(4));
+    5
+str twice<T>(T x) { T y = x; y += "!"; return y; } writeln(twice("a"));
+    a!
+str s = "abc"; int main() { match s[2] { case 'a' -> writeln("a"); case x -> writeln(x, " ", ord(x)); } return 0; }
+    b 98
+str a[2]; a[1] = "pq"; match a[1] { case x -> writeln(x); } match a[1][2] { case x -> writeln(x); }
+    pq
+    q
+class A { str s; } A a = new A(); a.s = "xyz"; match a.s[2] { case x -> writeln(x); } match a.s { case "xyz" -> writeln("all"); }
+    y
+    all
+int g[2][2]; g[1][0] = 4; match g[1][0] { case 4 -> writeln("four"); }
+    four
+class N { int v; N next; } N n = new N(); n.next = new N(); n.next.v = 3; match n.next.v { case 3 -> writeln("3"); } match n.next.next { case nil -> writeln("end"); }
+    3
+    end
+class N { int v; N next; } N n[2]; n[0] = new N(); n[0].next = new N(); n[0].next.v = 7; match n[0].next { case x -> writeln(x.v); }
+    7
+str s = "abc"; writeln(s.length());
+    3
+str s = "abc"; s.insert(1, "x"); writeln(s);
+    xabc
+int a[3]; writeln(a.length());
+    3
+str s = "abc"; writeln(s.copy(2, 1), s.upcase());
+    b A
+class A { int n; void length() { writeln("own"); } } A a = new A(); a.length();
+    own
+class A { str s[2]; } A a = new A(); a.s[1] = "k"; a.s[1].insert(2, "!"); writeln(a.s[1], a.s[1].length());
+    k!2
+str f() { return "ab"; } writeln(f().length());
+    2
+str f() { return "ab"; } writeln(f()[2]);
+    b
+int f() { return 4; } match f() { case 4 -> writeln("4"); }
+    4
+str f() { return "ab"; } match f()[2] { case x -> writeln(x); }
+    b
+class P { int v; int w() { return my.v; } } P f() { P p = new P(); p.v = 9; return p; } writeln(f().v, f().w());
+    9 9
+int a[3] = [1]; writeln(length(a), a[0], a[1]);
+    3 1 0
+int a[] = [1, 2, 3]; writeln(length(a));
+    3
+int a[2][2] = [1, 2]; writeln(a[0][0]);
+    1
+int a[2][2] = [[1, 2], [3, 4]]; writeln(a[1][0]);
+    3
+const int a[2] = [1, 2]; writeln(a[1]);
+    2
+int a[2]; a = [5, 6]; writeln(a[1]);
+    6
+int a[2]; a = [5, 6, 7]; writeln(length(a));
+    3
+writeln(1); // end
+    1
+int a = 0b101; writeln(a);
+    5
+int a = 9223372036854775807; writeln(a);
+    9223372036854775807
+int a = 9223372036854775808; writeln(a);
+    -9223372036854775808
+int a = -9223372036854775808; writeln(a);
+    -9223372036854775808
+#ifdef extended math\nwriteln(1);\n#endif
+    1
+#ifdef extended math\nwriteln(1);
+    [1] L1: this #ifdef has no #endif.
+#ifdef extended math\nwriteln(1);\n#else\nwriteln(2);\n#else\nwriteln(3);\n#endif
+    [1] L5: a second #else, or a branch after it: #else.
+#ifdef\nwriteln(1);\n#endif
+    [1] L1: #ifdef needs a name to look for.
+#ifndef extended math\nwriteln(1);\n#endif
+#ifdef foo\nwriteln(1);\n#endif
+#if 1\nwriteln(1);\n#endif
+    [1] L1: #if is not supported: use #ifdef or #ifndef.
+#define A 3\nwriteln(A);
+    [1] L1: '#define' is not known: Rea has '#import' and '#ifdef'.
+#include "x.rea"\nwriteln(1);
+    [1] L1: '#include' is not known: Rea has '#import' and '#ifdef'.
+#import "nosuch.rea";\nwriteln(1);
+    [1] t.rea:1: unable to open module 'nosuch.rea': No such file or directory.
+#import nosuch;\nwriteln(1);
+    [1] t.rea:1: unable to open module 'nosuch': No such file or directory.
+#import "nosuch.rea"\nwriteln(1);
+    [1] t.rea:1: unable to open module 'nosuch.rea': No such file or directory.
+#nothing\nwriteln(1);
+    [1] L1: '#nothing' is not known: Rea has '#import' and '#ifdef'.
+return;
+return 3;
+writeln("a"); return; writeln("b");
+    a
+while (true) { break; } writeln("ok");
+    ok
+; writeln(1);
+    1
+try { writeln("a"); } catch (int e) { writeln(e); } writeln("b");
+    a
+    b
+match 3 { default -> writeln("a"); case 3 -> writeln("b"); }
+    b
+void w() { writeln("w"); } int t = spawn w(); join t; writeln("end");
+    w
+    end
+f(1); void f(int x) { writeln(x); }
+    1
+class A { int x; void g() { int x = 4; writeln(x, my.x); } } A a = new A(); a.g();
+    4 0
+new A; class A { int x; }
+class A { int x; } A a = new A; writeln(a.x);
+    0
+class A { int x; } new A().x = 3; writeln("x");
+    x
+class A { int x; } writeln(new A().x);
+    0
+class A { int x; int g() { return 5; } } writeln(new A().g());
+    5
+class A { int x; int g() { return 5; } } writeln((new A()).g());
+    5
+A a = new A(); a.x = 2; writeln(a.x); class A { int x; }
+    2
+int x; if (x = 3) writeln("a", x);
+    a 3
+int x = 1; x += 3; x -= 1; x *= 4; x /= 2; x %= 4; writeln(x);
+    2
+int x = 1; x++ ; ++x; x--; writeln(x);
+    2
+writeln(7 // 2);
+    3
+writeln(7 mod 2, 7 % 2);
+    1 1
+writeln(1 << 3, 16 >> 2, 6 & 3, 6 | 3, 6 ^ 3);
+    8 4 2 7 5
+uint64 x = 18446744073709551615; writeln(x);
+    18446744073709551615
+uint64 x = 9223372036854775808; writeln(x);
+    9223372036854775808
+uint64 x = 0xFFFFFFFFFFFFFFFF; writeln(x);
+    Runtime warning: Assignment to UINT64 variable 'x' with negative value -1 will wrap.
+    18446744073709551615
+int x = 0xFFFFFFFFFFFFFFFF; writeln(x);
+    -1
+int x = 0b1111111111111111111111111111111111111111111111111111111111111111; writeln(x);
+    -1
+int x = -9223372036854775807 - 1; writeln(x);
+    -9223372036854775808
+float x = 99999999999999999999.0; writeln(x);
+    100000000000000000000.000000
+int32 x = 3000000000; writeln(x);
+    -1294967296
+byte x = 300; writeln(x);
+    Runtime warning: Assignment to BYTE variable 'x' out of range (0-255). Value 300 will be truncated.
+    44
+class A { int x; } A a = new A(); writeln((a).x);
+    0
+class A { int x; } A a = new A(); (a).x = 4; writeln(a.x);
+    4
+class A { int x; int g() { return 5; } } writeln((new A()).x);
+    0
+class A { int x; int g() { return 5; } } A a = new A(); (a).g(); writeln((a).g());
+    5
+int a[3]; a[1] = 4; writeln((a)[1]);
+    4
+str s = "abc"; writeln((s + "d")[4]);
+    d
+str s = "abc"; writeln((s + "d").length());
+    4
+class A { int x; } A f() { return new A(); } writeln((f()).x);
+    0
+class A { int x; } class B { A a; } B b = new B(); b.a = new A(); writeln((b.a).x, (b).a.x);
+    0 0
+int x = 3; (x)++; writeln(x);
+    4
+int x = 3; writeln((x)++); writeln(x);
+    3
+    4
+class A { int x; } writeln(new A { x: 4 }.x);
+    4
+class A { int x; int g() { return my.x; } } writeln(new A { x: 4 }.g());
+    4
+class A { int x; A n; } writeln(new A { n: new A { x: 6 } }.n.x);
+    6
+class A { int a[3]; } writeln(new A().a[1]);
+    0
+class A { int x; int g() { return 2; } } class B extends A { int f() { return super.g(); } } B b = new B(); writeln(b.f());
+    2
+int a[2][2] = [1, 2, 3, 4]; writeln(a[1][1]);
+    4
+int a[][] = [[1, 2], [3, 4]]; writeln(a[1][1]);
+    4
+str a[2] = ["x", "y"]; writeln(a[1]);
+    y
+str a[2] = ["x", 3]; writeln(a[1]);
+    [1] t.rea:1: 'a' holds str, and value 2 here is int.
+int a[2] = ["x", 3]; writeln(a[1]);
+    [1] t.rea:1: 'a' holds int, and value 1 here is str.
+int a[2] = []; writeln(length(a));
+    2
+int a[]; writeln(length(a));
+    0
+class P { int v; } P a[2] = [new P(), new P()]; writeln(a[1].v);
+    0
+writeln(length([1, 2, 3]));
+    3
+int f(int a[]) { return length(a); } writeln(f([1, 2, 3]));
+    3
+int f(int a[]) { return a[0]; } int b[2] = [7, 8]; writeln(f(b));
+    7
+int f(int a[2]) { return a[1]; } int b[2] = [7, 8]; writeln(f(b));
+    8
+class P { int v; } int main() { P a[2] = [new P(), new P()]; writeln(a[1].v); return 0; }
+    0
+class P { int v; } P p = new P(); P a[2] = [p, p]; writeln(a[1].v);
+    0
+class P { int v; } int main() { P p = new P(); P a[2] = [p, p]; writeln(a[1].v); return 0; }
+    0
+class P { int v; } P a[] = [new P(), new P()]; writeln(a[1].v);
+    0
+class P { int v; } P a[2]; a = [new P(), new P()]; writeln(a[1].v);
+    0
+int x = 4; int a[2] = [x, x + 1]; writeln(a[0], a[1]);
+    4 5
+int main() { int x = 4; int a[2] = [x, x + 1]; writeln(a[0], a[1]); return 0; }
+    4 5
+int f() { return 3; } int a[2] = [f(), 2]; writeln(a[0], a[1]);
+    3 2
+int x = 4; int a[] = [x, x + 1]; writeln(a[0], a[1], length(a));
+    4 5 2
+int main() { int x = 4; int a[4] = [x, x + 1]; writeln(a[0], a[1], length(a), a[3]); return 0; }
+    4 5 4 0
+int main() { int a[2][3] = [1, 2, 3, 4, 5, 6]; writeln(a[1][2], a[0][2]); a[1][0] = 9; writeln(a[1][0]); return 0; }
+    6 3
+    9
+int a[2][3] = [1, 2, 3]; writeln(a[1][2]);
+    0
+int a[2][3]; writeln(length(a), length(a[0]));
+    2 3
+class A { int x; } class B { A a; } writeln(new B { a: new A { x: 6 } }.a.x);
+    6
+class A { int g() { return 2; } } class B extends A { int z; } class C extends B { int f() { return super.g(); } } C c = new C(); writeln(c.f());
+    2
+class A { int v; int outer() { int inner(int k) { return my.v + k; } return my.inner(2); } } A a = new A(); a.v = 3; writeln(a.outer());
+    [1] t.rea:1: Unknown method 'inner' on class 'A'.
+int a[] = [[1, 2], [3, 4]]; int b[] = a[1]; writeln(b[0]);
+    3
+int main() { int a[] = [[1, 2], [3, 4]]; int b[] = a[1]; writeln(b[0]); return 0; }
+    3
+int main() { int a[] = [[1, 2], [3, 4]]; writeln(a[1][0]); return 0; }
+    3
+int main() { int a[2][2] = [[1, 2], [3, 4]]; writeln(a[1][0]); return 0; }
+    3
+int main() { int x = 4; int a[2]; a = [x, x + 1]; writeln(a[0], a[1]); return 0; }
+    4 5
+int main() { int x = 4; int a[] = [x, x + 1]; writeln(a[0], a[1]); a[0] = 7; writeln(a[0]); return 0; }
+    4 5
+    7
+int sum(int a[]) { return a[0] + a[1]; } int main() { int x = 4; writeln(sum([x, x + 1])); return 0; }
+    9
+int sum(int a[]) { return a[0] + a[1]; } int x = 4; writeln(sum([x, x + 1]));
+    9
+str s = "q"; str a[2] = [s, s + "r"]; writeln(a[0], a[1]);
+    q qr
+int main() { str s = "q"; str a[2] = [s, s + "r"]; writeln(a[0], a[1]); return 0; }
+    q qr
+int main() { str s = "q"; str a[] = [s, s + "r"]; writeln(a[0], a[1]); return 0; }
+    q qr
+float f = 1.5; float a[2] = [f, 2]; writeln(a[0], a[1]);
+    1.500000 2.000000
+int main() { float f = 1.5; float a[2] = [f, 2]; writeln(a[0], a[1]); return 0; }
+    1.500000 2.000000
+float a[2] = [1, 2]; writeln(a[0], a[1]);
+    1.000000 2.000000
+byte a[3] = [1, 2, 3]; writeln(a[2]);
+    3
+byte b = 7; byte a[3] = [1, b, 3]; writeln(a[1]);
+    7
+int main() { byte b = 7; byte a[3] = [1, b, 3]; writeln(a[1]); return 0; }
+    7
+bool t = true; bool a[2] = [t, !t]; writeln(a[0], a[1]);
+    true false
+module M { int x = 4; int a[2] = [x, x + 1]; } writeln("x");
+    x
+int main() { { int x = 4; int a[2] = [x, 5]; writeln(a[0]); } return 0; }
+    4
+{ int x = 4; int a[2] = [x, 5]; writeln(a[0], a[1]); }
+    4 5
+for (int i = 0; i < 2; i++) { int a[2] = [i, i * 2]; writeln(a[0], a[1]); }
+    0 0
+    1 2
+int main() { for (int i = 0; i < 2; i++) { int a[2] = [i, i * 2]; writeln(a[0], a[1]); } return 0; }
+    0 0
+    1 2
+for (int i = 0; i < 2; i++) { int a[2] = [1, 2]; writeln(a[0], a[1]); a[0] = 9; }
+    1 2
+    1 2
+for (int i = 0; i < 2; i++) { int a[2]; writeln(a[0], a[1]); a[0] = 9; }
+    0 0
+    0 0
+int x = 1; int a[3] = [x, 2]; writeln(a[2], length(a));
+    0 3
+module M { export class A { int g() { return 4; } } } writeln("x");
+    x
+
+# Constants: their types and values, and where they count.
+const int N = 3; int main() { int N = 5; int a[N]; writeln(length(a)); return 0; }
+    [1] L1: the size of an array must be a constant, and 'N' is a variable.
+const int N = 3; int f(int N) { int a[N]; return length(a); } writeln(f(7));
+    [1] L1: the size of an array must be a constant, and 'N' is a variable.
+const int N = 3; class Aa { const int N = 5; int a[N]; } int b[N]; Aa q = new Aa(); writeln(length(b), length(q.a));
+    3 5
+const int N = 3; class Aa { const int N = 5; int a[N]; } int main() { int b[N]; Aa q = new Aa(); writeln(length(b), length(q.a), N); return 0; }
+    3 5 3
+const int N = 3; { const int N = 5; int a[N]; writeln(length(a)); } int b[N]; writeln(length(b), N);
+    5
+    3 3
+class Aa { const int N = 5; } int b[N]; writeln(length(b));
+    [1] L1: the size of an array must be a number or a constant that this file declares above, and 'N' is neither.
+class Aa { const int N = 5; } class Bb { int b[N]; } Bb q = new Bb(); writeln(length(q.b));
+    [1] L1: the size of an array must be a number or a constant that this file declares above, and 'N' is neither.
+class Aa { const int N = 5; } class Bb extends Aa { int b[N]; } Bb q = new Bb(); writeln(length(q.b));
+    5
+class Aa { const int N = 5; } class Bb extends Aa { const int N = 6; int b[N]; } class Cc extends Aa { int c[N]; } Cc q = new Cc(); writeln(length(q.c));
+    5
+class Aa { const int N = 5; } int b[Aa.N]; writeln(length(b));
+    5
+{ const int N = 5; } int b[N]; writeln(length(b));
+    [1] L1: the size of an array must be a number or a constant that this file declares above, and 'N' is neither.
+int main() { const int N = 3; int a[N]; writeln(length(a)); return 0; }
+    3
+int main() { const int N = 3; const int M = N * 2; int a[M]; writeln(length(a)); return 0; }
+    6
+int main() { const int N = 3; { const int N = 4; int a[N]; writeln(length(a)); } int b[N]; writeln(length(b)); return 0; }
+    4
+    3
+int main() { const int N = 3; { int N = 4; int a[N]; writeln(length(a)); } return 0; }
+    [1] L1: the size of an array must be a constant, and 'N' is a variable.
+int main() { for (int N = 0; N < 1; N++) { int a[N]; writeln(length(a)); } return 0; }
+    [1] L1: the size of an array must be a constant, and 'N' is a variable.
+const int N = 3; int main() { for (int N = 0; N < 1; N++) { int a[N]; writeln(length(a)); } return 0; }
+    [1] L1: the size of an array must be a constant, and 'N' is a variable.
+const int N = 3; for (int N = 0; N < 1; N++) { int a[N]; writeln(length(a)); }
+    [1] L1: the size of an array must be a constant, and 'N' is a variable.
+module Mm { const int N = 5; export int f() { int a[N]; return length(a); } } int b[N]; writeln(length(b));
+    [1] L1: the size of an array must be a number or a constant that this file declares above, and 'N' is neither.
+class Aa { const int N = 5; int f() { int a[N]; return length(a); } int g() { const int N = 2; int a[N]; return length(a); } } Aa q = new Aa(); writeln(q.f(), q.g());
+    5 2
+const int N = 3; int f() { const int N = 4; return N; } int a[N]; writeln(f(), length(a));
+    4 3
+int f() { int g() { const int K = 2; int a[K]; return length(a); } return g(); } writeln(f());
+    2
+const float F = 2.5; int a[F]; writeln(length(a));
+    [1] L1: Array size must be a constant integer.
+const int N = 2; int a[N][N + 1]; writeln(length(a), length(a[0]));
+    2 3
+int n = 4; int a[n]; writeln(length(a));
+    [1] L1: the size of an array must be a constant, and 'n' is a variable.
+int main() { int n = 4; int a[n]; writeln(length(a)); return 0; }
+    [1] L1: the size of an array must be a constant, and 'n' is a variable.
+int a[length("abc")]; writeln(length(a));
+    [1] L1: Array size must be a constant integer.
+int a[0]; writeln(length(a));
+    [1] L1: an array cannot have 0 elements.
+const int A = 5; const int B = A; int f(int b[B]) { return length(b); } writeln(B);
+    5
+const int K = 1; int main() { match 4 { case K -> { int a[K]; writeln(length(a)); } case n -> { int a[n]; writeln(length(a)); } } return 0; }
+    [1] L1: the size of an array must be a constant, and 'n' is a variable.
+class Aa { const int K = 4; int get() { return K; } } class Bb { const int K = 5; int get() { return K; } } Aa a = new Aa(); Bb b = new Bb(); writeln(a.get(), b.get());
+    4 5
+const int K = 9; class Aa { const int K = 4; int get() { return K; } } Aa a = new Aa(); writeln(a.get(), K);
+    4 9
+const int K = 9; int f() { return K; } class Aa { const int K = 4; int get() { return f(); } } Aa a = new Aa(); writeln(a.get(), K);
+    9 9
+class Aa { const int K = 4; } class Bb extends Aa { int get() { return K; } } Bb b = new Bb(); writeln(b.get());
+    4
+const int K = 9; class Aa { const int K = 4; } class Bb extends Aa { int get() { return K; } } Bb b = new Bb(); writeln(b.get(), K);
+    4 9
+class Aa { const int K = 4; int x = K; } class Bb { const int K = 5; int x = K; } Aa a = new Aa(); Bb b = new Bb(); writeln(a.x, b.x);
+    4 5
+const int K = 9; class Aa { const int K = 4; int x = K; } Aa a = new Aa(); writeln(a.x, K);
+    4 9
+class Aa { const int K = 4; } class Bb extends Aa { int x = K; } Bb b = new Bb(); writeln(b.x);
+    4
+class Aa { const int T[3] = [1, 2, 3]; int get(int i) { return T[i]; } } Aa a = new Aa(); writeln(a.get(1));
+    [1] L1: a class cannot have an array as a constant: declare it outside the class.
+class Aa { const str S = "s"; const float F = 2; const char C = 'c'; const bool B = true; void show() { writeln(S, F, C, B); } } Aa a = new Aa(); a.show();
+    s 2.000000 c true
+class Aa { const int K = 4; const int L = K * 2; int get() { return L; } } Aa a = new Aa(); writeln(a.get());
+    8
+int K = 9; class Aa { const int K = 4; int get() { return K; } } Aa a = new Aa(); writeln(a.get(), K);
+    4 9
+class Aa { const int K = 4; int get(int K) { return K; } int two() { int K = 6; return K; } } Aa a = new Aa(); writeln(a.get(3), a.two());
+    3 6
+class Aa { const int K = 4; int get() { switch (4) { case K: return 1; default: return 2; } } } Aa a = new Aa(); writeln(a.get());
+    1
+class Aa { const int K = 4; } int main() { writeln(K); return 0; }
+    [1] t.rea:1: identifier 'K' not in scope.
+class Aa { const int K = 4; } writeln(K);
+    [1] t.rea:1: identifier 'K' not in scope.
+class Aa { const int K = 4; } class Bb { int get() { return K; } } Bb b = new Bb(); writeln(b.get());
+    [1] t.rea:1: identifier 'K' not in scope.
+module Mm { const int K = 7; class Cc { const int K = 4; int get() { return K; } } export int f() { Cc c = new Cc(); return c.get() * 10 + K; } } writeln("x");
+    x
+const int K = 9; { const int K = 5; writeln(K); } writeln(K); int main() { return 0; }
+    5
+    9
+const int K = 9; int f() { return K; } { const int K = 5; writeln(K, f()); } writeln(K, f());
+    5 9
+    9 9
+class Aa { const int K = 4; void set() { K = 5; } } Aa a = new Aa(); a.set();
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 4; } Aa a = new Aa(); a.K = 5;
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 4; int K; }
+    [1] t.rea:1: Duplicate field 'K' in class 'Aa'
+class Aa { int x; int X; }
+    [1] t.rea:1: Duplicate field 'X' in class 'Aa'
+class Aa { int f(int n = K) { return n; } const int K = 4; } Aa a = new Aa(); writeln(a.f());
+    4
+class Aa { int f() { return K; } const int K = 4; } Aa a = new Aa(); writeln(a.f());
+    4
+class Aa { int a[K]; const int K = 4; } Aa a = new Aa(); writeln(length(a.a));
+    [1] L1: the size of an array must be a number or a constant that this file declares above, and 'K' is neither.
+@kk.rea module Kk { export const int M = 7; export const str S = "seven"; export const int T[3] = [1, 2, 3]; const int P = 5; export int p() { return P; } export int above() { return LATER; } const int LATER = 6; export const uint64 BIG = 18446744073709551615; export const char C = 'c'; export const float R = 2.5; export const bool B = true; }
+const int K = 3; inc(K); writeln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+const int K = 3; K++; writeln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+const int K = 3; K += 1; writeln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+const int K = 3; readln(K); writeln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+const int K = 3; int code; val("12", K, code); writeln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+const int K = 3; void f() { inc(K); } f(); writeln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+void f() { const int K = 3; inc(K); writeln(K); } f();
+    [1] t.rea:1: cannot assign to constant 'K'.
+void f() { const int K = 3; K++; writeln(K); } f();
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 3; void f() { inc(K); writeln(K); } } Aa a = new Aa(); a.f();
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 3; void f() { K++; writeln(K); } } Aa a = new Aa(); a.f();
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 3; } Aa a = new Aa(); inc(a.K); writeln(a.K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+#import "kk.rea"\ninc(Kk.M); writeln(Kk.M);
+    [1] t.rea:2: cannot assign to constant 'Kk.M'.
+#import "kk.rea"\ninc(M); writeln(M);
+    [1] t.rea:2: cannot assign to constant 'Kk.M'.
+#import "kk.rea"\nKk.M++; writeln(Kk.M);
+    [1] t.rea:2: cannot assign to constant 'Kk.M'.
+const str S = "abc"; S[1] = 'X'; writeln(S);
+    [1] t.rea:1: cannot assign to constant 'S'.
+const str S = "abc"; writeln(S[1], length(S), S + "d");
+    a 3 abcd
+void f() { const str S = "abc"; S[1] = 'X'; writeln(S); } f();
+    [1] t.rea:1: cannot assign to constant 'S'.
+void f() { const str S = "abc"; writeln(S[2], length(S)); } f();
+    b 3
+const int T[3] = [4, 5, 6]; T[1] = 9; writeln(T[1]);
+    [1] t.rea:1: cannot assign to constant 'T'.
+const int T[3] = [4, 5, 6]; writeln(T[1], length(T), high(T));
+    5 3 2
+void f() { const int T[3] = [4, 5, 6]; writeln(T[1]); } f();
+    5
+void f() { const int T[3] = [4, 5, 6]; T[1] = 9; writeln(T[1]); } f();
+    [1] t.rea:1: cannot assign to constant 'T'.
+{ const int T[3] = [4, 5, 6]; writeln(T[2]); }
+    6
+module Mm { const int T[3] = [4, 5, 6]; export int t(int i) { return T[i]; } } writeln(t(2));
+    6
+#import "kk.rea"\nwriteln(Kk.T[1], T[2], length(Kk.T));
+    2 3 3
+#import "kk.rea"\nKk.T[1] = 9; writeln(Kk.T[1]);
+    [1] t.rea:2: cannot assign to constant 'Kk.T'.
+const int K = 1; void f() { int K = 5; writeln(K + 1); switch (K) { case 5: writeln("five"); break; case 1: writeln("one"); break; } } f();
+    6
+    five
+const int K = 1; void f(int K) { writeln(K + 1, K * 2, -K); } f(7);
+    8 14 -7
+const int K = 1; void f() { int k = 5; writeln(k + 1, K + 1); } f();
+    6 6
+const int K = 4; void f() { void g() { writeln(K + 1); } g(); } f();
+    5
+void f() { const int K = 4; void g() { writeln(K + 1); int a[K]; writeln(length(a)); } g(); } f();
+    5
+    4
+void f() { int K = 4; void g() { writeln(K + 1); } g(); K = 7; g(); } f();
+    5
+    8
+const int K = 1; void f() { int K = 5; void g() { writeln(K + 1); } g(); } f();
+    6
+#import "kk.rea"\nclass Aa { int x = Kk.M; str s = Kk.S; int y = M; } Aa a = new Aa(); writeln(a.x, a.s, a.y);
+    7 seven 7
+#import "kk.rea"\nclass Aa { str s = Kk.M; } Aa a = new Aa(); writeln(a.s);
+    [1] t.rea:2: field default type mismatch: a field of type str cannot begin as int.
+#import "kk.rea"\nclass Aa { int s = Kk.S; } Aa a = new Aa(); writeln(a.s);
+    [1] t.rea:2: field default type mismatch: a field of type int cannot begin as str.
+#import "kk.rea"\nclass Aa { const int Q = Kk.M; const int R = M + 1; int f() { return Q + R; } } Aa a = new Aa(); writeln(a.f(), Aa.Q, a.R);
+    15 7 8
+#import "kk.rea"\nwriteln(p(), above(), BIG, Kk.BIG, C, R, B, Kk.C, Kk.R, Kk.B);
+    5 6 18446744073709551615 18446744073709551615 c 2.500000 true c 2.500000 true
+#import "kk.rea"\nswitch (7) { case M: writeln("M"); break; default: writeln("?"); }
+    M
+#import "kk.rea"\nswitch (7) { case Kk.M: writeln("M"); break; default: writeln("?"); }
+    M
+#import "kk.rea"\nmatch (7) { case M -> writeln("M"); default -> writeln("?"); }
+    M
+#import "kk.rea"\nmatch (7) { case Kk.M -> writeln("M"); default -> writeln("?"); }
+    M
+#import "kk.rea"\nconst int N = Kk.M * 2; const str U = S + "!"; writeln(N, U);
+    14 seven!
+#import "kk.rea"\nvoid f(int a = Kk.M, str s = S) { writeln(a, s); } f();
+    7 seven
+class Aa { int x; } const NONE = nil; Aa a = NONE; writeln(a == nil, a == NONE);
+    true true
+class Aa { int x; } const Aa NONE = nil; Aa a = NONE; writeln(a == nil);
+    true
+const uint64 B = 18446744073709551615; writeln(B); uint64 c = B; writeln(c, c == B); void f() { writeln(B); } f();
+    18446744073709551615
+    18446744073709551615 true
+    18446744073709551615
+void f() { const uint64 B = 18446744073709551615; writeln(B); } f();
+    18446744073709551615
+class Aa { const uint64 B = 18446744073709551615; } writeln(Aa.B); Aa a = new Aa(); writeln(a.B);
+    18446744073709551615
+    18446744073709551615
+const char Z = '\0'; writeln(ord(Z)); void f() { const char Y = '\0'; writeln(ord(Y)); } f();
+    0
+    0
+const char C = 'é'; writeln(C, ord(C)); void f() { const char D = 'é'; writeln(D); } f();
+    é 233
+    é
+class Aa { const char C = 'é'; const str S = "é\""; } writeln(Aa.C, Aa.S);
+    é é"
+const float E = 1e-9; void f() { const float G = 1e-9; writeln(G * 1e9, E * 1e9); } f();
+    1.000000 1.000000
+void f() { const float32 G = 0.1; float32 h = 0.1; writeln(G == h, G); } f();
+    true 0.100000
+class Aa { const bool B = true; const float F = 3; const int I = 'a'; } writeln(Aa.B, Aa.F, Aa.I);
+    true 3.000000 97
+const int A = 5 // 2, B = 7 % 4; writeln(A, B);
+    [1] L1: expected ';' after the value of the constant, found ','.
+const int A = 5; const int B = A * 2 + 1; const int C = B << 2; writeln(A, B, C);
+    5 11 44
+const int A = B; const int B = 3; writeln(A);
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+int n = 3; const int A = n; writeln(A);
+    [1] t.rea:1: the value of a constant must be a constant, and 'n' is a variable.
+int g() { return 4; } const int A = g(); writeln(A);
+    [1] t.rea:1: Constant 'A' must be compile-time evaluable.
+void f(int n) { const int A = n; writeln(A); } f(3);
+    [1] L1: the value of a constant must be a constant, and 'n' is a variable.
+class Aa { const int K; } writeln(1);
+    [1] L1: expected '=' and the value of the constant, found ';'.
+const int K; writeln(K);
+    [1] L1: expected '=' and the value of the constant, found ';'.
+class Aa { int x = 1; } class Bb { Aa a = new Aa(); } Bb b = new Bb(); writeln(b.a.x);
+    [1] L1: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+class Aa { int a[3] = [1, 2, 3]; } Aa a = new Aa(); writeln(a.a[1]);
+    [1] L1: only an empty array default (= []) is supported for array fields; populate array fields in a constructor or method.
+class Wide { int f0 = 0; int f1 = 1; int f2 = 2; int f3 = 3; int f4 = 4; int f5 = 5; int f6 = 6; int f7 = 7; int f8 = 8; int f9 = 9; int f10 = 10; int f11 = 11; int f12 = 12; int f13 = 13; int f14 = 14; int f15 = 15; int f16 = 16; int f17 = 17; int f18 = 18; int f19 = 19; int f20 = 20; int f21 = 21; int f22 = 22; int f23 = 23; int f24 = 24; int f25 = 25; int f26 = 26; int f27 = 27; int f28 = 28; int f29 = 29; int f30 = 30; int f31 = 31; int f32 = 32; int f33 = 33; int f34 = 34; int f35 = 35; int f36 = 36; int f37 = 37; int f38 = 38; int f39 = 39; int f40 = 40; int f41 = 41; int f42 = 42; int f43 = 43; int f44 = 44; int f45 = 45; int f46 = 46; int f47 = 47; int f48 = 48; int f49 = 49; int f50 = 50; int f51 = 51; int f52 = 52; int f53 = 53; int f54 = 54; int f55 = 55; int f56 = 56; int f57 = 57; int f58 = 58; int f59 = 59; int f60 = 60; int f61 = 61; int f62 = 62; int f63 = 63; int f64 = 64; int f65 = 65; int f66 = 66; int f67 = 67; int f68 = 68; int f69 = 69; int f70 = 70; int f71 = 71; int f72 = 72; int f73 = 73; int f74 = 74; int f75 = 75; int f76 = 76; int f77 = 77; int f78 = 78; int f79 = 79; int f80 = 80; int f81 = 81; int f82 = 82; int f83 = 83; int f84 = 84; int f85 = 85; int f86 = 86; int f87 = 87; int f88 = 88; int f89 = 89; int f90 = 90; int f91 = 91; int f92 = 92; int f93 = 93; int f94 = 94; int f95 = 95; int f96 = 96; int f97 = 97; int f98 = 98; int f99 = 99; int f100 = 100; int f101 = 101; int f102 = 102; int f103 = 103; int f104 = 104; int f105 = 105; int f106 = 106; int f107 = 107; int f108 = 108; int f109 = 109; int f110 = 110; int f111 = 111; int f112 = 112; int f113 = 113; int f114 = 114; int f115 = 115; int f116 = 116; int f117 = 117; int f118 = 118; int f119 = 119; int f120 = 120; int f121 = 121; int f122 = 122; int f123 = 123; int f124 = 124; int f125 = 125; int f126 = 126; int f127 = 127; int f128 = 128; int f129 = 129; int f130 = 130; int f131 = 131; int f132 = 132; int f133 = 133; int f134 = 134; int f135 = 135; int f136 = 136; int f137 = 137; int f138 = 138; int f139 = 139; int f140 = 140; int f141 = 141; int f142 = 142; int f143 = 143; int f144 = 144; int f145 = 145; int f146 = 146; int f147 = 147; int f148 = 148; int f149 = 149; int f150 = 150; int f151 = 151; int f152 = 152; int f153 = 153; int f154 = 154; int f155 = 155; int f156 = 156; int f157 = 157; int f158 = 158; int f159 = 159; int f160 = 160; int f161 = 161; int f162 = 162; int f163 = 163; int f164 = 164; int f165 = 165; int f166 = 166; int f167 = 167; int f168 = 168; int f169 = 169; int f170 = 170; int f171 = 171; int f172 = 172; int f173 = 173; int f174 = 174; int f175 = 175; int f176 = 176; int f177 = 177; int f178 = 178; int f179 = 179; int f180 = 180; int f181 = 181; int f182 = 182; int f183 = 183; int f184 = 184; int f185 = 185; int f186 = 186; int f187 = 187; int f188 = 188; int f189 = 189; int f190 = 190; int f191 = 191; int f192 = 192; int f193 = 193; int f194 = 194; int f195 = 195; int f196 = 196; int f197 = 197; int f198 = 198; int f199 = 199; int f200 = 200; int f201 = 201; int f202 = 202; int f203 = 203; int f204 = 204; int f205 = 205; int f206 = 206; int f207 = 207; int f208 = 208; int f209 = 209; int f210 = 210; int f211 = 211; int f212 = 212; int f213 = 213; int f214 = 214; int f215 = 215; int f216 = 216; int f217 = 217; int f218 = 218; int f219 = 219; int f220 = 220; int f221 = 221; int f222 = 222; int f223 = 223; int f224 = 224; int f225 = 225; int f226 = 226; int f227 = 227; int f228 = 228; int f229 = 229; int f230 = 230; int f231 = 231; int f232 = 232; int f233 = 233; int f234 = 234; int f235 = 235; int f236 = 236; int f237 = 237; int f238 = 238; int f239 = 239; int f240 = 240; int f241 = 241; int f242 = 242; int f243 = 243; int f244 = 244; int f245 = 245; int f246 = 246; int f247 = 247; int f248 = 248; int f249 = 249; int f250 = 250; int f251 = 251; int f252 = 252; int f253 = 253; int f254 = 254; int f255 = 255; int f256 = 256; int f257 = 257; int f258 = 258; int f259 = 259; int f260 = 260; int f261 = 261; int f262 = 262; int f263 = 263; int f264 = 264; int f265 = 265; int f266 = 266; int f267 = 267; int f268 = 268; int f269 = 269; int f270 = 270; int f271 = 271; int f272 = 272; int f273 = 273; int f274 = 274; int f275 = 275; int f276 = 276; int f277 = 277; int f278 = 278; int f279 = 279; int f280 = 280; int f281 = 281; int f282 = 282; int f283 = 283; int f284 = 284; int f285 = 285; int f286 = 286; int f287 = 287; int f288 = 288; int f289 = 289; int f290 = 290; int f291 = 291; int f292 = 292; int f293 = 293; int f294 = 294; int f295 = 295; int f296 = 296; int f297 = 297; int f298 = 298; int f299 = 299; int a[3]; str s; int g() { return my.f299 + my.a[2]; } } Wide w = new Wide(); w.a[2] = 5; w.s = "x"; writeln(w.f0, w.f255, w.f256, w.f299, w.g(), w.s, length(w.a), w.f45, w.f44, w.f46);
+    0 255 256 299 304 x 3 45 44 46
+class Wide { int f0; int f1; int f2; int f3; int f4; int f5; int f6; int f7; int f8; int f9; int f10; int f11; int f12; int f13; int f14; int f15; int f16; int f17; int f18; int f19; int f20; int f21; int f22; int f23; int f24; int f25; int f26; int f27; int f28; int f29; int f30; int f31; int f32; int f33; int f34; int f35; int f36; int f37; int f38; int f39; int f40; int f41; int f42; int f43; int f44; int f45; int f46; int f47; int f48; int f49; int f50; int f51; int f52; int f53; int f54; int f55; int f56; int f57; int f58; int f59; int f60; int f61; int f62; int f63; int f64; int f65; int f66; int f67; int f68; int f69; int f70; int f71; int f72; int f73; int f74; int f75; int f76; int f77; int f78; int f79; int f80; int f81; int f82; int f83; int f84; int f85; int f86; int f87; int f88; int f89; int f90; int f91; int f92; int f93; int f94; int f95; int f96; int f97; int f98; int f99; int f100; int f101; int f102; int f103; int f104; int f105; int f106; int f107; int f108; int f109; int f110; int f111; int f112; int f113; int f114; int f115; int f116; int f117; int f118; int f119; int f120; int f121; int f122; int f123; int f124; int f125; int f126; int f127; int f128; int f129; int f130; int f131; int f132; int f133; int f134; int f135; int f136; int f137; int f138; int f139; int f140; int f141; int f142; int f143; int f144; int f145; int f146; int f147; int f148; int f149; int f150; int f151; int f152; int f153; int f154; int f155; int f156; int f157; int f158; int f159; int f160; int f161; int f162; int f163; int f164; int f165; int f166; int f167; int f168; int f169; int f170; int f171; int f172; int f173; int f174; int f175; int f176; int f177; int f178; int f179; int f180; int f181; int f182; int f183; int f184; int f185; int f186; int f187; int f188; int f189; int f190; int f191; int f192; int f193; int f194; int f195; int f196; int f197; int f198; int f199; int f200; int f201; int f202; int f203; int f204; int f205; int f206; int f207; int f208; int f209; int f210; int f211; int f212; int f213; int f214; int f215; int f216; int f217; int f218; int f219; int f220; int f221; int f222; int f223; int f224; int f225; int f226; int f227; int f228; int f229; int f230; int f231; int f232; int f233; int f234; int f235; int f236; int f237; int f238; int f239; int f240; int f241; int f242; int f243; int f244; int f245; int f246; int f247; int f248; int f249; int f250; int f251; int f252; int f253; int a[3]; int b[3]; int c; } Wide w = new Wide(); w.a[2] = 5; w.b[1] = 6; w.c = 7; writeln(w.a[2], w.b[1], w.c, w.f0, w.f1);
+    5 6 7 0 0
+@kk.rea module Kk { export const int M = 7; export const int T[3] = [1, 2, 3]; const int P = 5; export int p() { P++; return P; } }
+@kl.rea module Kl { const int P = 5; const int T[2] = [1, 2]; export int p() { inc(P); T[0] = 3; return P; } }
+type alias Num = int; const Num N = 3; writeln(N + 1);
+    4
+const Nothing N = 3; writeln(N);
+    [1] t.rea:1: type 'Nothing' is not in scope.
+class Aa { int x; } const Aa N = 3; writeln(1);
+    [1] t.rea:1: the constant 'N' is declared Aa, and its value is int.
+class Aa { int x; } const Aa N = nil; Aa a = new Aa(); writeln(a == N, N == nil);
+    false true
+class Aa { int x; const Aa NONE = nil; Aa next = nil; bool last() { return my.next == NONE; } } Aa a = new Aa(); writeln(a.last(), a.next == Aa.NONE);
+    true true
+const int F = 1 << 4; const int G = F | 1; const int H = G & ~1; writeln(F, G);
+    [1] L1: the character '~' has no meaning in Rea.
+const int F = 1 << 4; const int G = F | 3; const int H = G & 6; const int I = G ^ 1; const int J = -16 >> 2; const int L = 1 << 64; const int M = 1 << 63; const int N = -1 >> 70; writeln(F, G, H, I, J, L, M, N);
+    16 19 2 18 -4 0 -9223372036854775808 -1
+int one = 1; int f = one << 4; int g = f | 3; writeln(f, g, g & 6, g ^ 1, -16 >> 2, one << 64, one << 63, -1 >> 70);
+    16 19 2 18 -4 0 -9223372036854775808 -1
+const uint64 U = 18446744073709551615 >> 1; uint64 u = 18446744073709551615; writeln(U, u >> 1);
+    [1] t.rea:1: duplicate variable 'u' in this scope: line 1 declares it already.
+const int S = 1 << -1; writeln(S);
+    [1] t.rea:1: Constant 'S' must be compile-time evaluable.
+const int8 K = 300; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in int8.
+const byte K = 300; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in byte.
+const int K = "a"; writeln(K);
+    [1] t.rea:1: the constant 'K' is declared int, and its value is str.
+const int K = 'a'; writeln(K); int k = 'a'; writeln(k);
+    [1] t.rea:1: duplicate variable 'k' in this scope: line 1 declares it already.
+const int K = true; writeln(K); int k = true; writeln(k);
+    [1] t.rea:1: duplicate variable 'k' in this scope: line 1 declares it already.
+const str S = 5; writeln(S);
+    [1] t.rea:1: the constant 'S' is declared str, and its value is int.
+const str S = 'a'; writeln(S, length(S)); str s = 'a'; writeln(s, length(s));
+    [1] t.rea:1: duplicate variable 's' in this scope: line 1 declares it already.
+const char C = "a"; writeln(C); char c = "a"; writeln(c);
+    [1] t.rea:1: duplicate variable 'c' in this scope: line 1 declares it already.
+const char C = "ab"; writeln(C);
+    [1] t.rea:1: the constant 'C' is declared char, and its value is str.
+const char C = 65; writeln(C); char c = 65; writeln(c);
+    [1] t.rea:1: duplicate variable 'c' in this scope: line 1 declares it already.
+const bool B = 1; writeln(B); bool b = 1; writeln(b);
+    [1] t.rea:1: duplicate variable 'b' in this scope: line 1 declares it already.
+const bool B = "x"; writeln(B);
+    [1] t.rea:1: the constant 'B' is declared bool, and its value is str.
+const float F = 1; const float32 G = 2; writeln(F, G);
+    1.000000 2.000000
+const float F = "x"; writeln(F);
+    [1] t.rea:1: the constant 'F' is declared float, and its value is str.
+const int N = nil; writeln(N);
+    [1] t.rea:1: the constant 'N' is declared int, and its value is nil.
+const str N = nil; writeln(N);
+    [1] t.rea:1: the constant 'N' is declared str, and its value is nil.
+void f() { const int K = 'a'; writeln(K); const str S = 5; writeln(S); } f();
+    [1] t.rea:1: the constant 'S' is declared str, and its value is int.
+class Aa { const int K = 'a'; const char C = 65; } writeln(Aa.K, Aa.C);
+    97 A
+const int K = 3; readln(K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+const int K = 3; str s; readln(s, K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+int k = 3; void f() { const int K = 4; inc(k); writeln(k); } f();
+    [1] t.rea:1: cannot assign to constant 'k'.
+const int K = 3; void f() { int K = 4; inc(K); writeln(K); } f();
+    5
+const int K = 3; void f(int K) { inc(K); K++; writeln(K); } f(1);
+    3
+const int K = 3; for (int K = 0; K < 3; K++) { inc(K); writeln(K); }
+    1
+    3
+#import "kk.rea"\nKk.T[1] = 4;
+    [1] ./kk.rea:1: cannot assign to constant 'P'.
+    t.rea:2: cannot assign to constant 'Kk.T'.
+#import "kk.rea"\nT[1] = 4;
+    [1] ./kk.rea:1: cannot assign to constant 'P'.
+    t.rea:2: cannot assign to constant 'Kk.T'.
+#import "kk.rea"\nT[1]++;
+    [1] ./kk.rea:1: cannot assign to constant 'P'.
+    t.rea:2: cannot assign to constant 'Kk.T'.
+#import "kk.rea"\nval("3", M, T[0]);
+    [1] ./kk.rea:1: cannot assign to constant 'P'.
+    t.rea:2: cannot assign to constant 'Kk.M'.
+    t.rea:2: cannot assign to constant 'Kk.T'.
+#import "kk.rea"\nwriteln(p());
+    [1] ./kk.rea:1: cannot assign to constant 'P'.
+#import "kl.rea"\nwriteln(p());
+    [1] ./kl.rea:1: cannot assign to constant 'P'.
+    ./kl.rea:1: cannot assign to constant 'T'.
+const int T[2][2] = [[1, 2], [3, 4]]; writeln(T[1][0]); T[1][0] = 5;
+    [1] t.rea:1: cannot assign to constant 'T'.
+const str T[2] = ["ab", "cd"]; T[1][1] = 'x';
+    [1] t.rea:1: cannot assign to constant 'T'.
+const int K = 1; int a[3]; a[K] = 5; inc(a[K]); writeln(a[K], K);
+    6 1
+class Aa { int a[3]; } const int K = 1; Aa x = new Aa(); x.a[K] = 4; inc(x.a[K]); writeln(x.a[1]);
+    5
+int inc(int a) { return a + 1; } const int K = 3; writeln(inc(K));
+    4
+void val(str s, int a, int b) { writeln(s, a, b); } const int K = 3; val("x", K, K);
+    x 3 3
+class Aa { const int K = 3; } Aa a = new Aa { K: 9 }; writeln(a.K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 3; int k2 = 1; } class Bb extends Aa { int z = 1; } Bb b = new Bb { k: 9 }; writeln(b.K);
+    [1] t.rea:1: cannot assign to constant 'k'.
+const int K = 3; const int K2 = K << 2; int a[K2]; writeln(length(a));
+    12
+const int match = 3; writeln(match);
+    3
+const int A = 5, B = 6; writeln(A, B);
+    [1] L1: expected ';' after the value of the constant, found ','.
+const uint64 U = 18446744073709551615 >> 1; uint64 v = 18446744073709551615; writeln(U, v >> 1);
+    9223372036854775807 9223372036854775807
+const int K = 'a'; writeln(K); int j = 'a'; writeln(j);
+    97
+    97
+const int K = true; writeln(K); int j = true; writeln(j);
+    1
+    1
+const str S = 'a'; writeln(S, length(S)); str t = 'a'; writeln(t, length(t));
+    a 1
+    a 1
+const char C = "a"; writeln(C); char d = "a"; writeln(d);
+    a
+    a
+const char C = "é"; writeln(C, ord(C));
+    é 233
+const char C = 65; writeln(C); char d = 65; writeln(d);
+    A
+    A
+const bool B = 1; writeln(B); bool d = 1; writeln(d);
+    true
+    true
+const bool B = 0; writeln(B); const bool C = 'a'; writeln(C);
+    false
+    true
+const bool B = 2.5; writeln(B);
+    [1] L1: Integer constant 'B' cannot have a real value.
+bool b = 2.5; writeln(b);
+    [1] Runtime error: Type mismatch. Cannot assign REAL to BOOLEAN for symbol 'b'.
+const int8 K = 127; const int8 L = -128; const byte M = 255; const uint16 N = 65535; const int32 O = 2147483647; const uint64 P = 5; writeln(K, L, M, N, O, P);
+    127 -128 255 65535 2147483647 5
+const int8 K = -129; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in int8.
+const byte K = -1; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in byte.
+const uint64 K = -1; writeln(K);
+    18446744073709551615
+const int K = 18446744073709551615; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in int.
+const int32 K = 2147483648; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in int32.
+const uint32 K = 4294967295; writeln(K);
+    4294967295
+const word K = 65536; writeln(K);
+    [1] t.rea:1: the value of the constant 'K' has no room in word.
+class Aa { const int8 K = 200; } writeln(Aa.K);
+    [1] t.rea:1: the value of the constant 'K' has no room in int8.
+class Aa { const int K = "a"; } writeln(Aa.K);
+    [1] t.rea:1: the constant 'K' is declared int, and its value is str.
+class Aa { const int K = 'a'; const char C = 65; const str S = 'x'; const bool B = 1; } writeln(Aa.K, Aa.C, Aa.S, length(Aa.S), Aa.B);
+    97 A x 1 true
+void f() { const int K = "a"; writeln(K); } f();
+    [1] t.rea:1: the constant 'K' is declared int, and its value is str.
+void f() { const int K = 'a'; const char C = 65; const str S = 'x'; const bool B = 1; writeln(K, C, S, length(S), B); } f();
+    97 A x 1 true
+module Mm { export const int K = "a"; } writeln(K);
+    [1] t.rea:1: the constant 'K' is declared int, and its value is str.
+module Mm { export const int K = 'a'; export const float F = 2; } writeln(K, F);
+    97 2.000000
+const int K = 1; void f(int K) { switch (2) { case K: writeln("yes"); break; default: writeln("no"); } } f(2);
+    yes
+const int K = 1; void f(int K) { if (K == 1) writeln("one"); else writeln("other"); while (K > 1) { K = K - 1; } writeln(K); } f(3);
+    other
+    1
+const bool B = true; void f(bool B) { if (B) writeln("yes"); else writeln("no"); writeln(B ? 1 : 2, !B); } f(false);
+    no
+    2 true
+const int K = 1; { int K = 2; switch (2) { case K: writeln("yes"); break; default: writeln("no"); } }
+    yes
+const int A = B; const int B = "x"; writeln(A);
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+    t.rea:1: the constant 'B' is declared int, and its value is str.
+const int N = 2; int a[N] = ["x", N]; writeln(a[0]);
+    [1] t.rea:1: 'a' holds int, and value 1 here is str.
+int a[2][2] = [[1, 2], ["x", 4]]; writeln(a[1][0]);
+    [1] t.rea:1: 'a' holds int, and value 3 here is str.
+str a[2] = [1, "b"]; writeln(a[0]);
+    [1] t.rea:1: 'a' holds str, and value 1 here is int.
+class Aa { int x = 4; } Aa a[2] = [new Aa(), nil]; writeln(a[0].x, a[1] == nil);
+    4 true
+class Aa { int x = 4; } Aa a[2] = [new Aa(), 5];
+    [1] t.rea:1: 'a' holds Aa, and value 2 here is int.
+int a[] = [1, 2, 3]; writeln(length(a), a[2]);
+    3 3
+int a[] = ["x"]; writeln(a[0]);
+    [1] t.rea:1: 'a' holds int, and value 1 here is str.
+bool a[2] = [1, 0]; char c[2] = [65, "b"]; int i[2] = ['a', true]; writeln(a[0], a[1], c[0], c[1], i[0], i[1]);
+    true false A b 97 1
+void f() { str a[2] = [nil, "b"]; writeln(a[0]); } f();
+    [1] t.rea:1: 'a' holds str, and value 1 here is nil.
+module Mm { int t[2] = ["x", 1]; export int f() { return t[0]; } } writeln(f());
+    [1] t.rea:1: 't' holds int, and value 1 here is str.
+float a[2] = ['a', true]; writeln(a[0], a[1]);
+    97.000000 1.000000
+const float T[2] = [1, 'a']; const int U[2] = ['a', true]; writeln(T[0], T[1], U[0], U[1]);
+    1.000000 97.000000 97 1
+type alias Num = int; Num a[2] = ["x", 1]; writeln(a[0]);
+    [1] t.rea:1: 'a' holds int, and value 1 here is str.
+int m[2][] = [[1], [2]]; writeln(1);
+    1
+const Later NONE = nil; class Later { int x = 3; } Later a = NONE; writeln(a == nil); a = new Later(); writeln(a.x, a == NONE);
+    true
+    3 false
+const Later NONE = 3; class Later { int x = 3; }
+    [1] t.rea:1: the constant 'NONE' is declared Later, and its value is int.
+class Aa { const Later NONE = nil; Later next = nil; } class Later { int x; } Aa a = new Aa(); writeln(a.next == Aa.NONE);
+    true
+void f() { const Later NONE = nil; Later a = NONE; writeln(a == nil); } class Later { int x; } f();
+    true
+class Aa { int x; } class Bb { const Aa NONE = "x"; } writeln(1);
+    [1] t.rea:1: the constant 'NONE' is declared Aa, and its value is str.
+int g() { return 1; } class Aa { const int K = g(); int x = 2; } Aa a = new Aa(); writeln(a.x);
+    [1] t.rea:1: Constant 'K' must be compile-time evaluable.
+int g() { return 1; } class Aa { const str K = g(); int x = 2; } Aa a = new Aa(); writeln(a.x);
+    [1] t.rea:1: Constant 'K' must be compile-time evaluable.
+void f(int n) { class Aa { const int K = 3; } writeln(Aa.K); } f(1);
+    3
+type alias Num = int; const Num N = "x"; writeln(N);
+    [1] t.rea:1: the constant 'N' is declared int, and its value is str.
+type alias Num = int; class Aa { const Num N = 4; int a[N]; } Aa a = new Aa(); writeln(length(a.a), Aa.N);
+    4 4
+type alias Name = str; const Name N = 'x'; writeln(N, length(N));
+    x 1
+class Aa { int x = 4; } class Bb { Aa a[2]; Later b; } class Later { int z = 5; } Bb b = new Bb(); b.a[0] = new Aa(); b.b = new Later(); writeln(b.a[0].x, b.b.z);
+    4 5
+T id<T>(T x) { const T K = 3; return K; } writeln(id(3));
+    3
+Unknown x = 3;
+    [1] t.rea:1: type 'Unknown' is not in scope.
+int f(Unknown x) { return 1; } writeln(f(1));
+    [1] t.rea:1: type 'Unknown' is not in scope.
+const float E = 2 * 1.5; const int8 S = 100 + 100; writeln(E, S);
+    [1] t.rea:1: the value of the constant 'S' has no room in int8.
+
+# What a value of another type becomes, and where it is refused.
+int a[2]; a[0] = 2.5; writeln(a[0]);
+    2
+int a[2]; a[0] = 'a'; writeln(a[0]);
+    97
+int a[2]; a[0] = true; writeln(a[0]);
+    1
+str a[2]; a[0] = 5; writeln(a[0]);
+    [1] t.rea:1: Type mismatch: Cannot assign this type to a dynamic string.
+str a[2]; a[0] = 'c'; writeln(a[0], length(a[0]));
+    c 1
+float a[2]; a[0] = 5; writeln(a[0]);
+    5.000000
+bool a[2]; a[0] = 5; writeln(a[0]);
+    L1: Compiler warning: assigning INT64 to BOOLEAN may lose precision.
+    true
+char a[2]; a[0] = 65; writeln(a[0]);
+    A
+char a[2]; a[0] = "b"; writeln(a[0]);
+    b
+char a[2]; a[0] = "bc"; writeln(a[0]);
+    [1] t.rea:1: Type mismatch: Cannot assign multi-character string to CHAR.
+int8 a[2]; a[0] = 300; writeln(a[0]);
+    L1: Compiler warning: assigning INT64 to INT8 may lose precision.
+    44
+int n = 1; float a[2] = [n, 2]; writeln(a[0], a[1]);
+    1.000000 2.000000
+int a[2] = ['a', true]; writeln(a[0], a[1]);
+    97 1
+bool a[2] = [1, 0]; writeln(a[0], a[1]);
+    true false
+char a[2] = [65, "b"]; writeln(a[0], a[1]);
+    A b
+str a[2] = ['a', "b"]; writeln(a[0], a[1], length(a[0]));
+    a b 1
+int8 a[2] = [300, 1]; writeln(a[0], a[1]);
+    44 1
+class Aa { int x = 4; } Aa a[2] = [new Aa(), 3]; writeln(a[0].x);
+    [1] t.rea:1: 'a' holds Aa, and value 2 here is int.
+class Aa { int x = 4; } Aa a = 3; writeln(1);
+    [1] Runtime error: Type mismatch. Cannot assign INTEGER to POINTER for symbol 'a'.
+str s = nil; writeln(s);
+    [1] Runtime error: Type mismatch. Cannot assign NIL to UNICODESTRING for symbol 's'.
+str s = 5; writeln(s);
+    [1] Runtime error: Type mismatch. Cannot assign INTEGER to UNICODESTRING for symbol 's'.
+char c = 65; writeln(c); char d = "a"; writeln(d);
+    A
+    a
+char c = "ab"; writeln(c);
+    [1] Runtime error: Type mismatch. Cannot assign STRING to CHAR for symbol 'c'.
+bool b = "x"; writeln(b);
+    [1] Runtime error: Type mismatch. Cannot assign STRING to BOOLEAN for symbol 'b'.
+int k = 'a'; writeln(k); int j = true; writeln(j);
+    97
+    1
+int k = nil; writeln(k);
+    [1] Runtime error: Type mismatch. Cannot assign NIL to INT64 for symbol 'k'.
+int k = 2.5; writeln(k);
+    [1] Runtime error: Type mismatch. Cannot assign REAL to INT64 for symbol 'k'.
+int8 k = 300; writeln(k);
+    Runtime warning: Assignment to INT8 variable 'k' out of range. Value 300 will be truncated.
+    44
+byte k = -1; writeln(k);
+    Runtime warning: Assignment to BYTE variable 'k' out of range (0-255). Value -1 will be truncated.
+    255
+uint64 k = -1; writeln(k);
+    Runtime warning: Assignment to UINT64 variable 'k' with negative value -1 will wrap.
+    18446744073709551615
+float f = 'a'; writeln(f);
+    97.000000
+float f = true; writeln(f);
+    1.000000
+float f = "x"; writeln(f);
+    [1] Runtime error: Type mismatch. Cannot assign STRING to REAL for symbol 'f'.
+str s = 'a'; writeln(s, length(s));
+    a 1
+class Aa { int x = 'a'; float f = 3; str s = 'c'; char c = "d"; bool b = 1; } Aa a = new Aa(); writeln(a.x, a.f, a.s, a.c, a.b);
+    [1] L1: field default type mismatch: a field of type int cannot begin as char.
+class Aa { int x = "a"; } Aa a = new Aa(); writeln(a.x);
+    [1] L1: field default type mismatch: a field of type int cannot begin as str.
+class Aa { str x = 5; } Aa a = new Aa(); writeln(a.x);
+    [1] L1: field default type mismatch: a field of type str cannot begin as int.
+class Aa { int8 x = 300; } Aa a = new Aa(); writeln(a.x);
+    44
+void f(int a) { writeln(a); } f("x");
+    [1] L1: Compiler Error: argument 1 to 'f' expects type INT64 but got STRING.
+    Compilation failed with errors.
+void f(str a) { writeln(a); } f(5);
+    [1] L1: Compiler Error: argument 1 to 'f' expects type UNICODESTRING but got INT64.
+    Compilation failed with errors.
+void f(float a) { writeln(a); } f(5);
+    5.000000
+void f(int a = "x") { writeln(a); } f();
+    [1] L1: Compiler Error: argument 1 to 'f' expects type INT64 but got STRING.
+    Compilation failed with errors.
+float f() { return 5; } writeln(f());
+    5.000000
+const int T[2] = ["a", 1]; writeln(T[0]);
+    [1] t.rea:1: 'T' holds int, and value 1 here is str.
+const float T[2] = [1, 2]; writeln(T[0]);
+    1.000000
+const str T[2] = ['a', "b"]; writeln(T[0], length(T[0]));
+    a 1
+const char T[2] = ["a", 66]; writeln(T[0], T[1]);
+    a B
+const bool T[2] = [1, 0]; writeln(T[0], T[1]);
+    true false
+const int8 T[2] = [300, 0]; writeln(T[0], T[1]);
+    44 0
+int k = 5; void f() { int k = "a"; writeln(k); } f();
+    [1] t.rea:1: Type mismatch: Cannot assign STRING to integer.
+void f() { int a[2] = ["x", 1]; writeln(a[0]); } f();
+    [1] t.rea:1: 'a' holds int, and value 1 here is str.
+void f() { const int T[2] = ["x", 1]; writeln(T[0]); } f();
+    [1] t.rea:1: 'T' holds int, and value 1 here is str.
+const int K = 3; void f(int K) { K = 5; writeln(K); } f(1);
+    5
+const int K = 3; void f(int K) { K++; writeln(K); } f(1);
+    2
+const int K = 3; class Aa { void f(int K) { K++; writeln(K); } } Aa a = new Aa(); a.f(1);
+    2
+const int K = 3; void f(int K) { void g() { K++; } g(); writeln(K); } f(1);
+    2
+const int T[2] = [1, 2]; void f(int T[2]) { T[0] = 5; writeln(T[0]); } int a[2]; f(a);
+    1
+module Mm { const int K = 3; export void f(int K) { K++; writeln(K); } } f(1);
+    2
+
+# Names: where they count, and what is used before its declaration.
+class Aa { int x; } class Bb extends Aa { int get() { return 4; } } Bb b = new Bb(); writeln(b.get());
+    4
+class Aa { const int K = 4; } class Bb extends Aa { int get() { return 5; } } Bb b = new Bb(); writeln(b.get());
+    5
+class Aa { const int K = 4; int x; } class Bb extends Aa { int y; int get() { return y0(); } int y0() { return my.y + 7; } } Bb b = new Bb(); b.x = 3; b.y = 2; writeln(b.get(), b.x, b.y);
+    [1] t.rea:1: 'y0' is a method of this class: call it as 'my.y0(...)'.
+class Aa { } class Bb extends Aa { int get() { return 5; } } Bb b = new Bb(); writeln(b.get());
+    5
+class Aa { const int K = 4; int get() { return 5; } } Aa b = new Aa(); writeln(b.get());
+    5
+class Aa { const int K = 4; int x = 3; const int L = 5; int y = 4; int get() { return my.x * 10 + my.y; } } class Bb extends Aa { const int M = 1; int z = 6; int all() { return my.get() * 10 + my.z; } } Bb b = new Bb(); writeln(b.all(), b.x, b.y, b.z, b.K, b.L, b.M);
+    346 3 4 6 4 5 1
+class Aa { const int K = 4; int x = 3; } Aa a = new Aa { x: 9 }; writeln(a.x, a.K);
+    9 4
+class Aa { const int K = 4; int x = 3; } Aa a = new Aa { K: 9 }; writeln(a.x, a.K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 4; int x = 3; } Aa a = new Aa(); a.K++; writeln(a.K);
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 4; } Aa.K = 3;
+    [1] t.rea:1: cannot assign to constant 'K'.
+class Aa { const int K = 4; int x; } writeln(Aa.x);
+    [1] t.rea:1: 'Aa' is a class and not an object: 'x' is no constant that it has.
+class Aa { const int K = 4; int f() { return 1; } } writeln(Aa.f());
+    [1] t.rea:1: 'Aa' is a class and not an object.
+class Aa { const int K = 4; int f() { return 1; } } int x = Aa;
+    [1] t.rea:1: 'Aa' is a class and not an object.
+void f() { int z = 1; } writeln(z);
+    [1] t.rea:1: identifier 'z' not in scope.
+class Aa { int q; } writeln(q);
+    [1] t.rea:1: identifier 'q' not in scope.
+void f() { for (int i = 0; i < 2; i++) { write(i); } writeln(i); } f();
+    [1] t.rea:1: identifier 'i' not in scope.
+{ int z = 4; writeln(z); } writeln(z);
+    [1] t.rea:1: identifier 'z' not in scope.
+int f(int a) { return a; } writeln(a);
+    [1] t.rea:1: identifier 'a' not in scope.
+int z = z + 1; writeln(z);
+    [1] t.rea:1: identifier 'z' not in scope yet: line 1 declares it.
+void f() { writeln(z); int z = 1; } f();
+    [1] t.rea:1: identifier 'z' not in scope yet: line 1 declares it.
+int z = 5; void f() { writeln(z); int z = 1; writeln(z); } f();
+    5
+    1
+int z = 5; void f() { int z = z + 1; writeln(z); } f(); writeln(z);
+    6
+    5
+int z = 5; void f() { { writeln(z); } int z = 1; { writeln(z); int z = 2; writeln(z); } writeln(z); } f(); writeln(z);
+    5
+    1
+    2
+    1
+    5
+int z = 5; { writeln(z); int z = 1; writeln(z); } writeln(z);
+    5
+    1
+    5
+{ writeln(z); int z = 1; writeln(z); }
+    [1] t.rea:1: identifier 'z' not in scope yet: line 1 declares it.
+void f() { writeln(K); const int K = 4; } f();
+    [1] t.rea:1: identifier 'K' not in scope yet: line 1 declares it.
+const int K = 3; void f() { writeln(K); const int K = 4; writeln(K); } f(); writeln(K);
+    3
+    4
+    3
+void f() { z = 3; int z = 1; writeln(z); } f();
+    [1] t.rea:1: identifier 'z' not in scope yet: line 1 declares it.
+void f() { int a = 1; for (int i = 0; i < 2; i++) { int b = a + i; int a = b * 10; writeln(a, b); } writeln(a); } f();
+    10 1
+    20 2
+    1
+void f() { void g() { writeln(z); } int z = 1; g(); } f();
+    [1] t.rea:1: identifier 'z' not in scope yet: line 1 declares it.
+int z = 5; void f() { void g() { writeln(z); } int z = 1; g(); writeln(z); } f();
+    5
+    1
+void f() { int pi = 3; writeln(pi); } f();
+    3
+const int LIMIT = value; const int value = 5; writeln(LIMIT);
+    [1] t.rea:1: identifier 'value' not in scope yet: line 1 declares it.
+const int B = A + 1; const int A = 3; int main() { writeln(B); return 0; }
+    [1] t.rea:1: identifier 'A' not in scope yet: line 1 declares it.
+int a = b; int b = 3; writeln(a);
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+writeln(b); int b = 3;
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+writeln(K); const int K = 3;
+    3
+int main() { writeln(K); return 0; } const int K = 3;
+    3
+int main() { writeln(g); return 0; } int g = 3;
+    3
+int f(int x = K) { return x; } const int K = 3; writeln(f());
+    3
+class Aa { const int M = K; } const int K = 3; writeln(Aa.M);
+    3
+class Aa { int x = K; } const int K = 3; Aa a = new Aa(); writeln(a.x);
+    3
+class Aa { const int M = K; const int K = 3; } writeln(Aa.M);
+    3
+class Aa { int x = K; const int K = 3; } Aa a = new Aa(); writeln(a.x);
+    3
+class Aa { const int M = Bb.K; } class Bb { const int K = 3; } writeln(Aa.M);
+    3
+int main() { const int B = A; const int A = 3; writeln(B); return 0; }
+    [1] t.rea:1: identifier 'A' not in scope yet: line 1 declares it.
+int main() { const int B = A; writeln(B); return 0; } const int A = 3;
+    3
+int a = f(); int g = 5; int f() { return g; } writeln(a);
+    0
+int a[N]; const int N = 3; writeln(length(a));
+    [1] L1: the size of an array must be a number or a constant that this file declares above, and 'N' is neither.
+int main() {\ntotal = 5;\nint total = 1;\nreturn total;\n}
+    [1] t.rea:2: identifier 'total' not in scope yet: line 3 declares it.
+int main() { total = 5; int total = 1; return total; }
+    [1] t.rea:1: identifier 'total' not in scope yet: line 1 declares it.
+int main() {\nwriteln(total);\nint total = 1;\nreturn total;\n}
+    [1] t.rea:2: identifier 'total' not in scope yet: line 3 declares it.
+int main() { { writeln(total); } int total = 1; return total; }
+    [1] t.rea:1: identifier 'total' not in scope yet: line 1 declares it.
+{ writeln(b); } int b = 3;
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+int f(int n) { writeln("f", n); return n; } int a = f(1); writeln("between"); int b = f(2);
+    f 1
+    between
+    f 2
+int a = 1; { int c = b; writeln(c); } int b = 3;
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+int b = b + 1; writeln(b);
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+int main() { int b = b + 1; writeln(b); return 0; }
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+int x = 3; int main() { int x = x + 1; writeln(x); return 0; }
+    4
+class Aa { int v; void m() { writeln(g); } } int g = 4; Aa a = new Aa(); a.m();
+    4
+int f() { return g; } writeln(f()); int g = 4;
+    0
+const int A = 3; const int B = A * 2; const int C = B - Q; writeln(C); const int Q = 1;
+    [1] t.rea:1: identifier 'Q' not in scope yet: line 1 declares it.
+const int A = B; const int B = A; writeln(A);
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+const int A = A; writeln(A);
+    [1] t.rea:1: identifier 'A' not in scope yet: line 1 declares it.
+const int A = nosuch + 1; writeln(A);
+    [1] t.rea:1: identifier 'nosuch' not in scope.
+int v = 3; const int A = v; writeln(A);
+    [1] t.rea:1: the value of a constant must be a constant, and 'v' is a variable.
+int main() { const int A = nosuch; writeln(A); return 0; }
+    [1] t.rea:1: identifier 'nosuch' not in scope.
+int main() { int v = 3; const int A = v; writeln(A); return 0; }
+    [1] L1: the value of a constant must be a constant, and 'v' is a variable.
+int main() { const int A = B; const int B = 3; writeln(A); return 0; }
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+const int B = 7; int main() { const int A = B; const int B = 3; writeln(A, B); return 0; }
+    7 3
+const float T = 2 * pi; writeln(T);
+    [1] t.rea:1: identifier 'pi' not in scope.
+class Aa { const int M = nosuch; } writeln(Aa.M);
+    [1] t.rea:1: identifier 'nosuch' not in scope.
+writeln(T[0]); const int T[2] = [1, 2];
+    1
+int f() { return T[1]; } writeln(f()); const int T[2] = [1, 2];
+    2
+int main() { writeln(T[0]); const int T[2] = [1, 2]; return 0; }
+    [1] t.rea:1: identifier 'T' not in scope yet: line 1 declares it.
+int main() { writeln(T[0]); return 0; } const int T[2] = [1, 2];
+    1
+class Aa { int v = 4; } writeln(a.v); Aa a = new Aa();
+    [1] t.rea:1: identifier 'a' not in scope yet: line 1 declares it.
+class Aa { int v = 4; } a = new Aa(); Aa a; writeln(a.v);
+    [1] t.rea:1: identifier 'a' not in scope yet: line 1 declares it.
+Aa a = new Aa(); class Aa { int v = 4; } writeln(a.v);
+    4
+int i = 5; for (int i = 0; i < 2; i++) writeln(i); writeln(i);
+    0
+    1
+    5
+for (i = 0; i < 2; i++) writeln(i); int i = 7;
+    [1] t.rea:1: identifier 'i' not in scope yet: line 1 declares it.
+int x = 1; { int x = 2; writeln(x); } writeln(x);
+    2
+    1
+int x = y; { int y = 2; } int y = 4; writeln(x);
+    [1] t.rea:1: identifier 'y' not in scope yet: line 1 declares it.
+int x = 1, y = x + 1; writeln(x, y);
+    1 2
+int x = y, y = 1; writeln(x, y);
+    [1] t.rea:1: identifier 'y' not in scope yet: line 1 declares it.
+int a[2]; int n = length(b); int b[3]; writeln(n);
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+int main() {\ntotal = 5;\ntotal = total + 1;\nint total = 1;\nreturn total;\n}
+    [1] t.rea:2: identifier 'total' not in scope yet: line 4 declares it.
+    t.rea:3: identifier 'total' not in scope yet: line 4 declares it.
+class Aa { const int M = v; int v; } writeln(Aa.M);
+    [1] t.rea:1: the value of a constant must be a constant, and 'v' is a field.
+class Aa { const int M = K; const int K = J; const int J = 3; } writeln(Aa.M);
+    [1] t.rea:1: identifier 'K' not in scope yet: line 1 declares it.
+class Aa { const int K = K; } writeln(Aa.K);
+    [1] t.rea:1: identifier 'K' not in scope yet: line 1 declares it.
+int f() { return 1; } const int A = f(); writeln(A);
+    [1] t.rea:1: Constant 'A' must be compile-time evaluable.
+int f() { return 1; } const int A = f; writeln(A);
+    [1] t.rea:1: Constant 'A' must be compile-time evaluable.
+const int A = -B; const int B = 3; writeln(A);
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+const int A = (3 + B) * 2; const int B = 3; writeln(A);
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+int a = b, c = 3; int b = 4; writeln(a, c);
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+writeln("x"); if (true) { int q = b; writeln(q); } int b = 4;
+    [1] t.rea:1: identifier 'b' not in scope yet: line 1 declares it.
+for (int i = 0; i < n; i++) writeln(i); int n = 2;
+    [1] t.rea:1: identifier 'n' not in scope yet: line 1 declares it.
+int f(int x = g) { return x; } int g = 4; writeln(f());
+    4
+int g = 1; void show() { writeln(g, h); } int h = 2; show();
+    1 2
+int g = 1; { g = h; } int h = 2; writeln(g);
+    [1] t.rea:1: identifier 'h' not in scope yet: line 1 declares it.
+const int A = v; int v = 3; writeln(A);
+    [1] t.rea:1: the value of a constant must be a constant, and 'v' is a variable.
+const int A = B; int v = 3; const int B = 4; writeln(A);
+    [1] t.rea:1: identifier 'B' not in scope yet: line 1 declares it.
+class Aa { const int M = v; } int v = 3; writeln(Aa.M);
+    [1] t.rea:1: the value of a constant must be a constant, and 'v' is a variable.
+int main() { const int A = v; int v = 3; return A; }
+    [1] t.rea:1: the value of a constant must be a constant, and 'v' is a variable.
+const int A = nosuch; int v = 3; writeln(A);
+    [1] t.rea:1: identifier 'nosuch' not in scope.
+class Aa { int x = nosuch; } Aa a = new Aa(); writeln(a.x);
+    [1] t.rea:1: identifier 'nosuch' not in scope.
+class Aa { int x = v; int v; } Aa a = new Aa(); writeln(a.x);
+    [1] t.rea:1: the default of a field must be a constant, and 'v' is a field.
+int v = 3; class Aa { int x = v; } Aa a = new Aa(); writeln(a.x);
+    [1] L1: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+class Aa { int x = v; } int v = 3; Aa a = new Aa(); writeln(a.x);
+    [1] t.rea:1: the default of a field must be a constant, and 'v' is a variable.
+class Aa { int x = f; } int f() { return 3; } Aa a = new Aa(); writeln(a.x);
+    [1] t.rea:1: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+class Aa { int x = f(); } int f() { return 3; } Aa a = new Aa(); writeln(a.x);
+    [1] L1: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+class Bb { } class Aa { Bb x = 5; }
+    [1] L1: field default type mismatch: a field of type object cannot begin as int.
+class Bb { } class Aa { Bb x = nil; } Aa a = new Aa(); writeln(a.x == nil);
+    true
+class Aa { bool x = 1; }
+    [1] L1: field default type mismatch: a field of type bool cannot begin as int.
+class Aa { int x[2] = 3; }
+    [1] L1: field default type mismatch: a field of type array cannot begin as int.
+class Aa { int x[2] = [1, 2]; }
+    [1] L1: only an empty array default (= []) is supported for array fields; populate array fields in a constructor or method.
+class Aa { int x = nil; }
+    [1] L1: field default type mismatch: a field of type int cannot begin as nil.
+class Aa { float x = "a"; }
+    [1] L1: field default type mismatch: a field of type float cannot begin as str.
+
+# Classes with and without methods that extend one another.
+class In extends Nosuch { int y = 1; } In i = new In(); writeln(i.x, i.y, i.m());
+    [1] t.rea:1: Unknown parent class 'Nosuch' for class 'In'
+class Aa { int x = 3; } class Bb extends Aa { int y = 4; } Bb b = new Bb(); writeln(b.x, b.y);
+    3 4
+class Aa { int x = 3; } class Bb extends Aa { int y = 4; int sum() { return my.x + my.y; } } Bb b = new Bb(); writeln(b.sum());
+    7
+class Aa { int x = 3; } class Bb extends Aa { int y = 4; int sum() { return my.x + my.y; } } Bb b = new Bb(); Aa a = b; writeln(a.x);
+    3
+class Aa { int x = 3; } class Bb extends Aa { int y = 4; int sum() { return my.x + my.y; } } void show(Aa a) { writeln(a.x); } Aa a = new Aa(); show(a); show(new Bb());
+    3
+    3
+class Aa { int x = 3; } class Bb extends Aa { int y = 4; } class Cc extends Bb { int z = 5; int sum() { return my.x * 100 + my.y * 10 + my.z; } } Cc c = new Cc(); writeln(c.sum(), c.x, c.y, c.z); Bb b = c; writeln(b.x, b.y);
+    345 3 4 5
+    3 4
+class Aa { str s = "s"; int a[2]; } class Bb extends Aa { int y = 4; str get() { return my.s; } } Bb b = new Bb(); b.a[1] = 7; writeln(b.get(), b.a[0], b.a[1], b.y);
+    s 0 7 4
+class Aa { int x; Aa() { my.x = 1; } } class Bb extends Aa { int y; Bb() { super(); my.y = 2; } int sum() { return my.x * 10 + my.y; } } Bb b = new Bb(); writeln(b.sum());
+    12
+class Aa { int x; Aa(int v) { my.x = v; } } class Bb extends Aa { int y; Bb(int v) { super(v + 1); my.y = v; } } Bb b = new Bb(5); writeln(b.x, b.y);
+    6 5
+class Aa { int x; Aa(int v) { my.x = v; } } Aa a = new Aa(5); writeln(a.x);
+    5
+class Aa { int x = 3; } class Bb extends Aa { int sum() { return my.x; } } Bb list[2]; list[0] = new Bb(); list[1] = new Bb(); list[1].x = 8; writeln(list[0].sum(), list[1].sum());
+    3 8
+class Aa { int x = 3; } class Bb extends Aa { int sum() { return my.x; } } Bb b = new Bb { x: 6 }; writeln(b.sum());
+    6
+class Aa { int x = 3; int f() { return 1; } } class Bb extends Aa { int y = 4; } Bb b = new Bb(); writeln(b.x, b.y, b.f());
+    3 4 1
+class Shape { str name; double area; void Shape(str n) { my.name = n; } double size() { return my.area; } } class Sq extends Shape { int edge; void Sq(int e) { super("sq"); my.edge = e; my.area = e * e; } } Shape s; s = new Sq(2); int i = 3; s.area = i; writeln(s.name, " ", s.area, " ", s.size());
+    sq 3.000000 3.000000
+class Shape { str name; double area; } class Sq extends Shape { int edge; double side; void Sq(int e) { my.edge = e; my.side = e; } } Sq s = new Sq(2); int i = 3; s.area = i; s.side = i + 1; writeln(s.name, s.area, " ", s.side, " ", s.edge);
+    3.000000 4.000000 2
+class Sq { double side; int edge; } int i = 3; Sq s = new Sq { side: i, edge: 4 }; s.side = i; writeln(s.side, " ", s.edge);
+    3.000000 4
+class Aa { double x; double get() { return my.x; } } class Bb extends Aa { double y; double sum() { return my.x + my.y; } } class Cc extends Bb { double z; } Cc c = new Cc(); int i = 1; c.x = i; c.y = i + 1; c.z = i + 2; writeln(c.x, " ", c.y, " ", c.z, " ", c.sum(), " ", c.get());
+    1.000000 2.000000 3.000000 3.000000 1.000000
+class A { int x = 1; int getA() { return my.x; } void setA() { my.x = 7; } } class B extends A { int x = 2; int getB() { return my.x; } } B b = new B(); A a = b; writeln(b.x, a.x, b.getA(), b.getB()); b.setA(); writeln(b.x, a.x, b.getA(), b.getB()); writeln(new A().x);
+    2 2 2 2
+    7 7 7 7
+    1
+class A { int x; A() { my.x = 4; } } class B extends A { int x; B() { super(); } } writeln(new B().x);
+    4
+class A { int v[2]; } class B extends A { int v[2] = []; } B b = new B(); writeln(length(b.v));
+    2
+class N { } class A { N n; } class B extends A { N n = nil; } writeln(new B().n == nil);
+    true
+class A { int x = 1; } class B extends A { str x = "b"; } writeln(new B().x);
+    [1] t.rea:1: the field 'x' has another type in class 'A', which 'B' extends: the two are one field.
+class A { int x = 1; } class B extends A { } class C extends B { float x; } writeln(new C().x);
+    [1] t.rea:1: the field 'x' has another type in class 'B', which 'C' extends: the two are one field.
+class N { } class M { } class A { N n; } class B extends A { M n; }
+    [1] t.rea:1: the field 'n' has another type in class 'A', which 'B' extends: the two are one field.
+class A { const int K = 1; } class B extends A { int K = 5; } writeln(new B().K);
+    [1] t.rea:1: 'K' is a constant of class 'A', which 'B' extends, and cannot be a field here.
+class A { int K = 1; } class B extends A { const int K = 5; } writeln(B.K);
+    [1] t.rea:1: 'K' is a field of class 'A', which 'B' extends, and cannot be a constant here.
+class A { const int K = 1; } class B extends A { const int K = 5; } writeln(A.K, B.K);
+    1 5
+class A { int x = 1; } class B extends A { void x() { writeln("m"); } } B b = new B(); b.x(); writeln(b.x);
+    m
+    1
+class A { void m(int n) { } } class B extends A { } class C extends B { void m(str s) { } }
+    [1] t.rea:1: method 'm' of class 'C' must have the parameters and the result that it has in class 'A', which 'C' extends.
+class A { int m() { return 1; } } class B extends A { void m() { } }
+    [1] t.rea:1: method 'm' of class 'B' must have the parameters and the result that it has in class 'A', which 'B' extends.
+class A { int m() { return 1; } } class B extends A { int M() { return 2; } } A a = new B(); writeln(a.m());
+    2
+
+# What the manuals say.
+int Foo = 3; writeln(foo, FOO);
+    3 3
+int foo = 1; int Foo = 2;
+    [1] t.rea:1: duplicate variable 'Foo' in this scope: line 1 declares it already.
+Int x = 3;
+    [1] t.rea:1: type 'Int' is not in scope: the language's own types are in lower case, 'int'.
+INT x = 3;
+    [1] t.rea:1: type 'INT' is not in scope: the language's own types are in lower case, 'int'.
+int x = 3; If (x) writeln(1);
+    [1] L1: expected ';' after the statement, found 'writeln'.
+class Counter { int n; } counter c = new COUNTER(); writeln(c.N);
+    0
+int x = 1_000; writeln(x);
+    1000
+int x = 0x1F; writeln(x, 0XfF, 0B11);
+    31 255 3
+int x = 0o17; writeln(x);
+    [1] L1: '0o17' is not a number.
+int x = 017; writeln(x);
+    17
+int x = 42L; writeln(x);
+    [1] L1: '42L' is not a number.
+writeln(1.5e3, 1e3, .5, 2.);
+    1500.000000 1000.000000 0.500000 2.000000
+writeln("a\tb\\ \"q\" \x41 \101");
+    a	b\ "q" A A
+writeln("\u00e9");
+    \u00e9
+writeln("é", length("é"));
+    é 1
+writeln('ab');
+    ab
+writeln(length("a\0b"));
+    1
+/* a /* b */ writeln("in"); */ writeln("out");
+    [1] L1: expected a statement, found '*'.
+/* a */ writeln("out");
+    out
+int a = 7 // 2; writeln(a);
+    3
+int a = 7; // comment\nwriteln(a);
+    7
+int a = f(3) // the third\n; int f(int x) { return x; } writeln(a);
+    3
+int x; float f; str s; bool b; char c; byte y; writeln(x, f, "[", s, "]", b, ord(c), y);
+    0 0.000000 []false 0 0
+class P { int v; } P p; writeln(p == nil);
+    true
+mstream m; writeln(1);
+    1
+text t; writeln(1);
+    1
+double d = 1.5; writeln(d);
+    1.500000
+float64 d = 1.5; writeln(d);
+    [1] t.rea:1: type 'float64' is not in scope.
+float32 d = 1.5; writeln(d);
+    1.500000
+long double d = 1.5; writeln(d);
+    1.500000
+word w = 65535; writeln(w);
+    65535
+uint32 w = 4294967295; writeln(w); uint16 v = 65535; writeln(v); uint8 u = 255; writeln(u);
+    4294967295
+    65535
+    255
+int64 w = 4; writeln(w); int8 q = 127; writeln(q); int8 r = 128; writeln(r);
+    Runtime warning: Assignment to INT8 variable 'r' out of range. Value 128 will be truncated.
+    4
+    127
+    -128
+byte b = 200; writeln(b);
+    200
+string s = "x"; writeln(s);
+    x
+int a[3]; writeln(a[3]);
+    [1] t.rea:1: Index 3 out of bounds [0..2] in dimension 1.
+int a[3]; int i = -1; writeln(a[i]);
+    [1] t.rea:1: Index -1 out of bounds [0..2] in dimension 1.
+int a[3]; writeln(low(a), high(a));
+    0 2
+int[3] a; writeln(length(a));
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+int a[2..4]; writeln(1);
+    [1] L1: expected ']' after the size of the array, found '.4'.
+void f(int a[]) { a[0] = 9; } int b[2]; f(b); writeln(b[0]);
+    0
+int a[2] = [1, 2]; int b[2] = a; b[0] = 9; writeln(a[0]);
+    1
+class P { int a[2]; } P p = new P(); p.a[0] = 3; int q[2] = p.a; q[0] = 4; writeln(p.a[0]);
+    3
+int a[]; setlength(a, 5); a[4] = 3; writeln(length(a), a[4]);
+    5 3
+int f(int x) { x = 5; return x; } int y = 1; f(y); writeln(y);
+    1
+class P { int v; } void f(P p) { p.v = 7; } P q = new P(); f(q); writeln(q.v);
+    7
+void f(int* p) { *p = 4; } int x = 1; f(&x); writeln(x);
+    [1] L1: expected the name of a parameter after its type 'int', found '*'.
+int x = 1; int* p = &x; writeln(*p);
+    [1] L1: expected a name after the type 'int', found '*'.
+void f(int &x) { x = 4; } int y = 1; f(y); writeln(y);
+    [1] L1: expected the name of a parameter after its type 'int', found '&'.
+void f(var int x) { x = 4; } int y = 1; f(y); writeln(y);
+    [1] L1: expected the name of a parameter after its type 'var', found 'int'.
+int f(int g(int)) { return g(2); } int h(int x) { return x * 2; } writeln(f(h));
+    [1] L1: expected ',' or ')' after a parameter, found '('.
+int f(int (*g)(int)) { return g(2); } int h(int x) { return x * 2; } writeln(f(h));
+    [1] L1: expected the name of a parameter after its type 'int', found '('.
+int f(int (*g)(int)) { return g(2); } int h(int x) { return x * 2; } writeln(f(&h));
+    [1] L1: expected the name of a parameter after its type 'int', found '('.
+int h(int x) { return x * 2; } int (*g)(int) = &h; writeln(g(4));
+    [1] L1: expected a value after '=', found '&'.
+writeln(7 / 2, 6 / 2, 7 // 2, -7 // 2, -7 % 3);
+    3.500000 3.000000 3 -3 -1
+writeln(1 + 2 * 3, (1 + 2) * 3, 2 + 3 == 5);
+    7 9 true
+writeln("a" + "b", "a" + 1, 1 + "a", 'a' + 'b');
+    ab a1 1a ab
+writeln("a" < "b", "a" == "a", "a" != "b");
+    true true true
+writeln(~5, !true, !0, -(-3));
+    [1] L1: the character '~' has no meaning in Rea.
+writeln(5 xor 3, 5 and 3, 5 or 3, not 5);
+    [1] L1: expected ',' or ')' after an argument, found 'and'.
+writeln(true and false, true or false, not true);
+    [1] L1: expected ',' or ')' after an argument, found 'and'.
+writeln(true && false, true || false, true ^ false);
+    false true true
+writeln(7 div 2);
+    3
+writeln(1 < 2 && 2 < 3, 1 ? 2 : 3);
+    true 2
+writeln(1 == 1.0, 1 / 0.5);
+    true 2.000000
+writeln(1 / 0);
+    [1] t.rea:1: Runtime Error: Division by zero (integer).
+writeln(1 // 0);
+    [1] t.rea:1: Runtime Error: Integer division by zero.
+writeln(1.0 / 0.0);
+    [1] t.rea:1: Runtime Error: Division by zero.
+int x = 1; x <<= 3; writeln(x); x >>= 1; writeln(x); x |= 3; x &= 6; x ^= 1; writeln(x); x //= 2; writeln(x);
+    [1] L1: expected a value after '<<', found '='.
+writeln(1 & 1 == 1, 1 | 0 == 0);
+    1 1
+writeln(2 * 3 % 4, 10 - 2 - 3, 2 << 1 + 1);
+    2 5 8
+int x = 5; writeln(x++ + ++x, x);
+    12 7
+int x = 3; int y = x = 4; writeln(x, y);
+    4 4
+bool b = 3 > 2; writeln(b); if (b) writeln("yes");
+    true
+    yes
+if ("a") writeln("yes"); else writeln("no");
+    [1] t.rea:1: VM Error: IF condition must be a Boolean or numeric value.
+if (nil) writeln("yes"); else writeln("no");
+    no
+if (1.5) writeln("yes"); else writeln("no");
+    yes
+class P { int v; } P p = new P(); if (p) writeln("yes"); else writeln("no");
+    yes
+class P { int v; } P p = new P(); P q = p; P r = new P(); writeln(p == q, p == r, p != nil);
+    true false true
+int i = 0; while (true) { i++; switch (i) { case 1: continue; case 2: break; case 3: writeln("three"); } if (i > 3) break; writeln("i", i); }
+    i 2
+    three
+    i 3
+for (int i = 0; i < 3; i++) { if (i == 1) continue; writeln(i); }
+    0
+    2
+for (int i = 0, j = 5; i < j; i++, j--) writeln(i, j);
+    [1] L1: expected ')' after the last part of 'for', found ','.
+int i = 9; for (i = 0; i < 2; i++) ; writeln(i);
+    2
+switch (2) { case 1: writeln(1); case 2: writeln(2); case 3: writeln(3); }
+    2
+switch (2) { case 1, 2: writeln("both"); }
+    both
+switch (2) { case 1..3: writeln("range"); }
+    [1] L1: expected ',' or ':' after the value of 'case', found '.3'.
+match 2 { case 1 | 2 -> writeln("either"); default -> writeln("no"); }
+    no
+match 2 { case _ -> writeln("any"); }
+    any
+match 2 { case 1 -> writeln(1); case n -> writeln("n", n); case 2 -> writeln(2); }
+    n 2
+match "x" { case "x" -> { writeln("a"); writeln("b"); } }
+    a
+    b
+str r = match 2 { case 2 -> "two"; default -> "?"; }; writeln(r);
+    [1] L1: expected ',' or ';' after the declaration of 'r', found '2'.
+goto a; a: writeln(1);
+    [1] L1: expected ';' after the statement, found ':'.
+int main() { writeln("m"); return 7; }
+    m
+int main() { halt(7); return 0; }
+    [7] 
+void main() { writeln("m"); } writeln("top");
+    top
+writeln("top"); int main() { writeln("m"); return 0; } writeln("top2");
+    top
+    top2
+int main(int argc) { writeln(argc); return 0; }
+    [1] t.rea:1: Not enough arguments for 'main'.
+writeln(paramcount());
+    0
+int f() { int g() { return 4; } return g(); } writeln(f());
+    4
+int f() { int x = 3; int g() { return x + 1; } return g(); } writeln(f());
+    4
+int fact(int n) { return n < 2 ? 1 : n * fact(n - 1); } writeln(fact(10));
+    3628800
+int f(int a, int b) { return a - b; } writeln(f(b = 1, a = 5));
+    [1] t.rea:1: identifier 'b' not in scope.
+    t.rea:1: identifier 'a' not in scope.
+int f(int a, int a) { return a; }
+    [1] L1: duplicate parameter 'a' in function declaration.
+int f(int a = 1, int b) { return a + b; } writeln(f(1, 2));
+    3
+int f(int... a) { return 1; }
+    [1] L1: expected the name of a parameter after its type 'int', found '.'.
+void f() { } int x = f(); writeln(x);
+    [1] L1: Compiler Error: Procedure 'f' cannot be used as a function.
+    Compilation failed with errors.
+int f() { if (false) return 1; } writeln(f());
+    nil
+class P { int v = 5; const int K = 3; } P p = new P(); writeln(p.v, p.K, P.K);
+    5 3 3
+class P { static int n; }
+    [1] L1: expected a name after the type 'static', found 'int'.
+class P { private int n; }
+    [1] L1: expected a name after the type 'private', found 'int'.
+class P { int v; P(int a) { my.v = a; } } P p = new P(4); writeln(p.v);
+    4
+class P { int v; void P(int a) { my.v = a; } } P p = new P(4); writeln(p.v);
+    4
+class P { int v; int P(int a) { my.v = a; return 1; } } P p = new P(4); writeln(p.v);
+    [1] L1: 'P' is the constructor of its class, which returns nothing: write it without a type.
+class A { A() { writeln("A"); } } class B extends A { B() { writeln("B"); } } B b = new B();
+    B
+class A { A() { writeln("A"); } } class B extends A { int z; } B b = new B();
+class A { int v; void show() { writeln("A", v); } } A a = new A(); a.show();
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+class A { int v; void show() { writeln("A"); } void twice() { show(); } } A a = new A(); a.twice();
+    [1] t.rea:1: 'show' is a method of this class: call it as 'my.show(...)'.
+class A { void show() { writeln("A"); } } class B extends A { void show() { writeln("B"); super.show(); } } A a = new B(); a.show();
+    B
+    A
+class A { int v; } class B extends A { int w; } B b = new B(); A a = b; writeln(a.v); B c = a; writeln(c.w);
+    0
+    0
+class A { int v; } A a = new A(); a.v = 1; dispose(a); writeln(a == nil);
+    true
+class A { int v; } A a = new A(); A b = a; dispose(a); writeln(b.v);
+    [1] t.rea:1: VM Error: Cannot access field on a nil pointer.
+class A { int v; } A a = new A(); dispose(a); writeln(a.v);
+    [1] t.rea:1: VM Error: Cannot access field on a nil pointer.
+class A { int v; } A a; writeln(a.v);
+    [1] t.rea:1: VM Error: Cannot access field on a nil pointer.
+class A { int v; void f() { writeln("f"); } } A a; a.f();
+    [1] t.rea:1: VM Error: Cannot access field on a nil pointer.
+class Box<T> { T v; } Box b = new Box(); b.v = 3; writeln(b.v);
+    [1] L1: expected '{' or 'extends' after the name of the class, found '<'.
+class Box<T> { T v; } Box<int> b = new Box<int>(); b.v = 3; writeln(b.v);
+    [1] L1: expected '{' or 'extends' after the name of the class, found '<'.
+interface I { }
+    [1] L1: expected ',' or ';' after the declaration of 'I', found '{'.
+abstract class A { }
+    [1] L1: expected ';' after the statement, found 'class'.
+enum E { A, B }
+    [1] L1: expected ',' or ';' after the declaration of 'E', found '{'.
+struct S { int x; }
+    [1] L1: expected ',' or ';' after the declaration of 'S', found '{'.
+type alias Text = str; Text t = "x"; writeln(t);
+    [1] L1: type name 'Text' is reserved.
+type T = int;
+    [1] L1: expected 'alias' after 'type', found 'T'.
+int main() { try { int x = 1 // 0; } catch (str e) { writeln("caught"); } return 0; }
+    [1] t.rea:1: Runtime Error: Integer division by zero.
+try { writeln(1); }
+    [1] L1: expected 'catch' after the block of 'try', found the end of the file.
+assert(1 == 2, "no");
+    [227] no (line 1).
+const int A = 3; A = 4;
+    [1] t.rea:1: cannot assign to constant 'A'.
+const A = 3; writeln(A);
+    3
+const int A; writeln(A);
+    [1] L1: expected '=' and the value of the constant, found ';'.
+int f() { return 3; } const int A = f();
+    [1] t.rea:1: Constant 'A' must be compile-time evaluable.
+const str S = "a" + "b"; writeln(S);
+    ab
+var x = 3; writeln(x);
+    [1] t.rea:1: type 'var' is not in scope.
+auto x = 3; writeln(x);
+    [1] t.rea:1: type 'auto' is not in scope.
+let x = 3; writeln(x);
+    [1] t.rea:1: type 'let' is not in scope.
+int x = nil; writeln(x);
+    [1] Runtime error: Type mismatch. Cannot assign NIL to INT64 for symbol 'x'.
+int x = 3.7; writeln(x);
+    [1] Runtime error: Type mismatch. Cannot assign REAL to INT64 for symbol 'x'.
+int x = 3.0; writeln(x);
+    [1] Runtime error: Type mismatch. Cannot assign REAL to INT64 for symbol 'x'.
+float f = 3; writeln(f);
+    3.000000
+str s = 3; writeln(s);
+    [1] Runtime error: Type mismatch. Cannot assign INTEGER to UNICODESTRING for symbol 's'.
+str s = 'c'; writeln(s, length(s));
+    c 1
+char c = "x"; writeln(c);
+    x
+char c = 65; writeln(c);
+    A
+bool b = 2; writeln(b);
+    true
+int x = true; writeln(x);
+    1
+int x = 'a'; writeln(x);
+    97
+int main() { int t = spawn f(); join t; return 0; } void f() { writeln("t"); }
+    t
+int t = spawn f(3); join t; void f(int n) { writeln("t", n); }
+    t 3
+class C { int n; void run() { my.n = 5; } } C c = new C(); int t = spawn c.run(); join t; writeln(c.n);
+    5
+int m = mutex(); lock(m); unlock(m); destroy(m); writeln("ok");
+    ok
+writeln(1, 2, " ", 3); write("a", "b"); write("c"); writeln();
+    1 2 3
+    a bc
+writeln(1:5, 2.5:0:1);
+        1 2.5
+writeln(true, nil, 'c', 1.5, "s");
+    true nil c 1.500000 s
+class P { int v; } P p = new P(); writeln(sizeof(p) > 0);
+    true
+#ifdef extended math\nwriteln("math");\n#elseif extended strings\nwriteln("strings");\n#endif
+    math
+#ifdef extended math factorial\nwriteln(factorial(5));\n#endif
+    120
+trace on; writeln(1);
+    [1] t.rea:1: type 'trace' is not in scope.
+int x = 3; int y = 4; writeln(x, " ", y); writeln(x + y, "", x);
+    3 4
+    7 3
+int a[2][2]; a[0] = [1, 2]; writeln(a[0][1]);
+    2
+bool f(int x) { writeln("f", x); return x > 1; } if (f(1) && f(2)) writeln("and"); if (f(2) || f(3)) writeln("or");
+    f 1
+    f 2
+    or
+long x = 3;
+    [1] t.rea:1: type 'long' is not in scope.
+unsigned int x = 3;
+    [1] L1: expected a name after the type 'unsigned', found 'int'.
+int x = (int)3.7; writeln(x);
+    [1] L1: expected ',' or ';' after the declaration of 'x', found '3.7'.
+int x = int(3.7); writeln(x);
+    3
+int x = trunc(3.7); writeln(x, round(3.7));
+    3 4
+writeln(inttostr(4) + "x", strtoint("12") + 1);
+    [1] t.rea:1: identifier 'strtoint' not in scope.
+class Aa { int v; void show() { writeln("A", v); } } Aa q = new Aa(); q.v = 3; q.show();
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+class Aa { int v; void set(int k) { v = k; } } Aa q = new Aa(); q.set(4); writeln(q.v);
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+class Aa { int v; int get() { return v + 1; } } Aa q = new Aa(); q.v = 3; writeln(q.get());
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+class Aa { int v; int get() { if (v > 2) return v; return 0; } } Aa q = new Aa(); q.v = 3; writeln(q.get());
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+    t.rea:1: 'v' is a field of this class: write 'my.v'.
+class Aa { int v; } class Bb extends Aa { int get() { return v; } } Bb q = new Bb(); q.v = 3; writeln(q.get());
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+class Aa { int a[3]; int get() { return a[1]; } } Aa q = new Aa(); q.a[1] = 3; writeln(q.get());
+    [1] t.rea:1: 'a' is a field of this class: write 'my.a'.
+class Aa { int v; int get(int v) { return v; } } Aa q = new Aa(); q.v = 3; writeln(q.get(8));
+    8
+class Aa { const int K = 4; int get() { return K; } } Aa q = new Aa(); writeln(q.get());
+    4
+class Counter { int n; } Counter c = new Counter(); c.N = 4; writeln(c.n);
+    4
+class Counter { int N; int Get() { return my.n; } } Counter c = new Counter(); c.n = 4; writeln(c.GET(), c.N);
+    4 4
+class Counter { int count; } Counter c = new Counter { COUNT: 5 }; writeln(c.count);
+    5
+class Counter { int Count; void Inc() { my.count++; my.COUNT += 2; } } Counter c = new Counter(); c.inc(); writeln(c.Count);
+    3
+class Point { int X; } class Line { Point A; } Line l = new Line(); l.a = new Point(); l.A.x = 3; writeln(l.a.X);
+    3
+class Pp { int v; Pp Pp(int k) { my.v = k; return my; } } Pp p = new Pp(4); writeln(p.v);
+    4
+class Pp { int v; int Pp(int k) { my.v = k; return 1; } } Pp p = new Pp(4); writeln(p.v);
+    [1] L1: 'Pp' is the constructor of its class, which returns nothing: write it without a type.
+int main() { const int N = 3; { int a[N * 2]; writeln(length(a)); } return 0; }
+    6
+const int N = 3; int main() { int a[N]; writeln(length(a)); return 0; }
+    3
+{ const int N = 3; int a[N]; writeln(length(a)); }
+    3
+class Aa { const int N = 3; int a[N]; void f() { int b[N]; writeln(length(b), length(my.a)); } } Aa q = new Aa(); q.f();
+    3 3
+int x = 3; int main() { writeln("m", x); return 0; }
+    m 3
+int x; x = 3; int main() { writeln("m", x); return 0; }
+class Aa { int v; } Aa q = new Aa(); int main() { writeln("m", q.v); return 0; }
+    m 0
+int x = 1; x += 3; x -= 1; x *= 4; x //= 2; x %= 4; x |= 5; x &= 6; x ^= 1; writeln(x); float f = 3.0; f /= 2; writeln(f);
+    [1] L1: expected ';' after the statement, found the end of the file.
+writeln("\q", "a\eb");
+    \q a\eb
+writeln(1 / 3 * 3 == 1, 0.1 + 0.2);
+    true 0.300000
+int x = 5; writeln(x > 3 ? "big" : "small");
+    big
+writeln(3 = 3);
+    [1] L1: what stands before '=' is not a variable, a field or an array element.
+writeln(3 <> 4);
+    [1] L1: expected a value after '<', found '>'.
+writeln(3 in 4);
+    [1] L1: expected ',' or ')' after an argument, found 'in'.
+int x; writeln((x = 3) + 1);
+    4
+str s = "abc"; s[1] = 'X'; writeln(s);
+    Xbc
+str s = "abc"; writeln(s[0]);
+    [1] t.rea:1: Runtime Error: String index 0 out of bounds for UnicodeString length 3.
+str s = "abc"; writeln(s[4]);
+    [1] t.rea:1: Runtime Error: String index 4 out of bounds for UnicodeString length 3.
+str s = "abc"; for (int i = 1; i <= length(s); i++) write(s[i], "-"); writeln();
+    a -b -c -
+int n; val("12", n); writeln(n);
+    [1] t.rea:1: Val expects 3 arguments.
+writeln(atoi("12") + 1);
+    13
+writeln(int("12") + 1);
+    1
+writeln(str(12));
+    [1] L1: Compiler Error: Built-in procedure 'str' cannot be used as a function in an expression.
+    Compilation failed with errors.
+str s; str(12, s); writeln(s);
+    12
+writeln(realtostr(1.5), floattostr(1.5), inttostr(3));
+    [1] t.rea:1: identifier 'floattostr' not in scope.
+writeln(formatfloat(1.5));
+    1.500000
+writeln(chr(65), ord('A'), upcase('a'), uppercase("abc"), lowercase("ABC"));
+    [1] t.rea:1: identifier 'uppercase' not in scope.
+    t.rea:1: identifier 'lowercase' not in scope.
+writeln(copy("hello", 2, 3), pos("l", "hello"), length("hello"), concat("a", "b"));
+    [1] t.rea:1: identifier 'concat' not in scope.
+int[] f() { int a[2] = [1, 2]; return a; } writeln(f()[1]);
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+int f()[] { int a[2] = [1, 2]; return a; } writeln(f()[1]);
+    2
+class Aa { int a[2]; } Aa f() { Aa q = new Aa(); q.a[1] = 5; return q; } writeln(f().a[1]);
+    5
+int a[3] = [3, 1, 2]; for (int i = 0; i < length(a); i++) write(a[i], " "); writeln();
+    3 1 2 
+int main() { int a[]; setlength(a, 2); a[1] = 4; setlength(a, 4); writeln(a[1], a[3], length(a)); return 0; }
+    4 0 4
+int main() { str words[] = ["a", "b"]; for (int i = 0; i < length(words); i++) writeln(words[i]); return 0; }
+    a
+    b
+int a[2] = [1, 2]; int b[2] = [1, 2]; writeln(a == b);
+    true
+String s; Float f; Bool b; Text t;
+    [1] t.rea:1: type 'String' is not in scope: the language's own types are in lower case, 'string'.
+    t.rea:1: type 'Float' is not in scope: the language's own types are in lower case, 'float'.
+    t.rea:1: type 'Bool' is not in scope: the language's own types are in lower case, 'bool'.
+    t.rea:1: type 'Text' is not in scope: the language's own types are in lower case, 'text'.
+int f(Int x) { return x; }
+    [1] t.rea:1: type 'Int' is not in scope: the language's own types are in lower case, 'int'.
+class A { Int x; }
+    [1] t.rea:1: type 'Int' is not in scope: the language's own types are in lower case, 'int'.
+type alias Num = Int;
+    [1] t.rea:1: type 'Int' is not in scope: the language's own types are in lower case, 'int'.
+class Int { int v = 3; } Int x = new Int(); writeln(x.v);
+    3
+str s = "x="; char c = '='; writeln("x=", 3); writeln(s, 3); writeln(c, 3); writeln("x" + "=", 3); writeln(s + "", 3); writeln(s[2], 3); writeln(copy("x=y", 1, 2), 3);
+    x=3
+    x=3
+    =3
+    x=3
+    x=3
+    =3
+    x=3
+str f() { return "x="; } str a[2] = ["x=", "y"]; writeln(f(), 3); writeln(a[0], 3, a[1]);
+    x=3
+    x=3 y
+str e = ""; writeln("a", "", "b"); writeln("a", e, "b"); writeln("a", e, "|"); writeln(e, "b"); writeln("a", "b", 1, true);
+    a b
+    a b
+    a |
+    b
+    a b 1 true
+str p = ", b"; str q = "("; str r = ")"; writeln(1, ", b"); writeln(1, p); writeln("(", 1, ")"); writeln(q, 1, r);
+    1, b
+    1, b
+    (1)
+    (1)
+str b = "x "; str n = "x\x0A"; str t = "\tx"; writeln("x ", 3); writeln(b, 3); writeln("x\x0A", 3); writeln(n, 3); writeln(1, "\tx"); writeln(1, t);
+    x 3
+    x 3
+    x
+    3
+    x
+    3
+    1	x
+    1	x
+writeln('é', 'ü', 1, 'Ļ', '⬬', 2); str s = "Ļ⬬"; writeln(s, 1, s[1], s[2], s);
+    é ü 1 Ļ ⬬ 2
+    Ļ⬬ 1 Ļ ⬬ Ļ⬬
+int f(int a, int b = a) { return b; }
+    [1] t.rea:1: the default value of a parameter cannot use the parameter 'a': it is worked out where the function is called.
+int f(int a, int b = a + 1) { return b; } writeln(f(1), f(1, 2));
+    [1] t.rea:1: the default value of a parameter cannot use the parameter 'a': it is worked out where the function is called.
+int a = 50; int f(int a, int b = a) { return b; } writeln(f(1), f(1, 2));
+    50 2
+int size = 3; int f(int size = size) { return size; } writeln(f(), f(5));
+    3 5
+class A { int v = 3; int m(int a, int b = my.v) { return b; } } writeln(new A().m(1));
+    [1] t.rea:1: the default value of a parameter cannot use 'my': it is worked out where the function is called.
+class A { int k() { return 1; } int m(int a, int b = my.k()) { return b; } } writeln(new A().m(1));
+    [1] t.rea:1: the default value of a parameter cannot use 'my': it is worked out where the function is called.
+class A { const int K = 3; int m(int a, int b = K) { return b; } } writeln(new A().m(1));
+    3
+int n = 0; int next() { n++; return n; } int f(int a = next()) { return a; } writeln(f(), f(), f(9), n);
+    1 2 9 2
+int f(int v[] = [1, 2]) { return length(v); } writeln(f(), f([1]));
+    2 1
+str s = " abc "; str t[] = ["ab"]; class A { str n = "abc"; } A a = new A(); writeln(s.trim() + "|", s.copy(2, 2), s.length(), t[0].length(), a.n.pos("b"));
+    abc| ab 5 2 0
+writeln(double(3), float(3), int(2.5), bool(3), char(66), byte(300), int('a'), int("12"));
+    3.000000 3.000000 2 true B 44 97 0
+void bad() { int a[2]; int i = 5; writeln(a[i]); } int t = spawn bad(); writeln(waitforthread(t)); halt(0);
+    t.rea:1: Index 5 out of bounds [0..1] in dimension 1.
+    1
+void fine() { writeln(getcurrentthreadid() != 0); } int t = spawn fine(); writeln(waitforthread(t), getcurrentthreadid());
+    true
+    0 0
+int m = rcmutex(); lock(m); lock(m); unlock(m); unlock(m); destroy(m); int n = 5; writeln(interlockedexchange(n, 9), interlockedexchangeadd(n, 2), interlockedcompareexchange(n, 20, 11), n, interlockedcompareexchange(n, 30, 11), n);
+    5 9 11 20 20 20
+mstream m; mstreamappendbyte(m, 65); writeln(mstreambuffer(m)); char c; writeln(ord(c));
+    A
+    0
+
+# Functions beside methods of the same name, and functions inside functions, methods and blocks.
+class Widget { int n = 3; void tally() { writeln("method", my.n); } } void tally(int n) { writeln("free", n); } tally(9); new Widget().tally();
+    free 9
+    method 3
+void tally(int n) { writeln("free", n); } class Widget { int n = 3; void tally() { writeln("method", my.n); } } tally(9); new Widget().tally();
+    free 9
+    method 3
+class Widget { int n = 3; void tally() { writeln("method", my.n); } void both() { my.tally(); tally(1); } } void tally(int n) { writeln("free", n); } new Widget().both();
+    method 3
+    free 1
+class Widget { int n = 3; void tally() { writeln("method", my.n); } } class Other { void tally(str s) { writeln("other", s); } } new Widget().tally(); new Other().tally("x"); tally(3);
+    [1] t.rea:1: identifier 'tally' not in scope.
+Bogus b;
+    [1] t.rea:1: type 'Bogus' is not in scope.
+class A { int v = 2; int m(int k) { int inner(int z) { return z * k; } return inner(5) + my.v; } } writeln(new A().m(3));
+    17
+class A { int v = 2; int m(int k) { int inner(int z) { return z * k; } return my.inner(5) + my.v; } } writeln(new A().m(3));
+    [1] t.rea:1: Unknown method 'inner' on class 'A'.
+class A { int m(int k) { int inner(int z) { return z * k; } return inner(5); } } int inner(int z) { return 100 + z; } writeln(new A().m(3), inner(1));
+    15 101
+int inner(int z) { return 100 + z; } class A { int m(int k) { int inner(int z) { return z * k; } return inner(5); } } writeln(new A().m(3), inner(1));
+    15 101
+class A { int m(int k) { return helper(k); } } int helper(int z) { return 100 + z; } class B { int helper(str s, int q, int r) { return 7; } } writeln(new A().m(3), helper(1), new B().helper("x", 1, 2));
+    103 101 7
+class A { int f() { return 1; } } class B extends A { int f() { return super.f() + 1; } } int f() { return 50; } A a = new B(); writeln(a.f(), f(), new B().f(), new A().f());
+    2 50 2 1
+class A { A() { writeln("ctor"); } void A2() { } } void a(int n) { writeln("free", n); } a(3); A x = new A();
+    free 3
+    ctor
+class A { void go() { writeln("m"); } } int t = spawn go(); join t;
+    [1] t.rea:1: identifier 'go' not in scope.
+class A { void go() { writeln("m"); } } void go() { writeln("free"); } int t = spawn go(); join t; A a = new A(); int u = spawn a.go(); join u;
+    free
+    m
+class S { int length() { return 77; } } S s = new S(); writeln(s.length(), length("abc")); str q = "ab"; writeln(q.length());
+    77 3
+    2
+class S { int length() { return 77; } int both() { return length("abcd"); } } writeln(new S().both());
+    4
+class A { T pick<T>(T a, T b) { return a; } } T pick<T>(T a, T b) { return b; } writeln(new A().pick(1, 2), pick(1, 2));
+    1 2
+class A { int f(int n) { if (n == 0) return 0; return my.f(n - 1) + 1; } } int f(int n) { if (n == 0) return 10; return f(n - 1) + 1; } writeln(new A().f(3), f(3));
+    3 13
+class A { int f() { return 1; } } int f = 5; writeln(f, new A().f());
+    5 1
+class A { int f() { return 1; } } writeln(f());
+    [1] t.rea:1: identifier 'f' not in scope.
+class A { void f() { } } f();
+    [1] t.rea:1: identifier 'f' not in scope.
+class A { int g() { return 1; } int f() { return g(); } } writeln(new A().f());
+    [1] t.rea:1: 'g' is a method of this class: call it as 'my.g(...)'.
+int f(int k) { int r = inner(2); int inner(int z) { return z * k; } return r + inner(5); } writeln(f(3));
+    [1] t.rea:1: identifier 'inner' not in scope.
+int f(int k) { if (k > 1) { int inner(int z) { return z * k; } return inner(5); } return inner(1); } int inner(int z) { return 100; } writeln(f(3), f(1));
+    15 100
+int f(int k) { int inner(int z) { return z * k; } int second(int q) { return inner(q) + 1; } return second(5); } writeln(f(3));
+    16
+int f(int k) { int inner(int z) { if (z == 0) return 0; return inner(z - 1) + k; } return inner(5); } writeln(f(3));
+    15
+class A { int m(int k) { int inner(int z) { if (z == 0) return 0; return inner(z - 1) + k; } return inner(5); } } writeln(new A().m(3));
+    15
+class A { int v = 4; int m(int k) { int inner(int z) { return z * k + my.v; } int second(int q) { return inner(q) + 1; } return second(5); } } writeln(new A().m(3));
+    20
+class A { int m(int k) { int inner(int z) { return z * k; } return inner(5); } int n() { return inner(2); } } writeln(new A().m(3), new A().n());
+    [1] t.rea:1: identifier 'inner' not in scope.
+class A { int m(int k) { int inner(int z) { return z * k; } return inner(5); } int n(int k) { int inner(int z) { return z + k; } return inner(5); } } writeln(new A().m(3), new A().n(3));
+    15 8
+class A { int m() { int length(str s) { return 7; } return length("abc"); } } writeln(new A().m(), length("abc"));
+    7 3
+class A { void m() { void show(int n) { writeln("nested", n); } show(3); int t = spawn show(4); join t; } } new A().m();
+    nested 3
+    nested 4
+class A { void show(int n) { writeln("method", n); } void m() { void show(int n) { writeln("nested", n); } show(3); my.show(4); } } new A().m();
+    nested 3
+    method 4
+class A { int m(int k) { int inner(int z) { return z * k; } return inner(5); } } class B extends A { int inner(int z) { return 1000; } } A a = new B(); writeln(a.m(3), new B().inner(1));
+    15 1000
+int f(int k) { int inner(int z) { return z * k; } return inner(5); } int g(int k) { int inner(int z) { return z + k; } return inner(5); } writeln(f(3), g(3));
+    15 8
+int f(int k) { int inner(int z) { return z * k; } return inner(5); } writeln(f(3), inner(2));
+    [1] t.rea:1: identifier 'inner' not in scope.
+int f(int k) { int inner(int a, int b) { return a * b; } return inner(5, k); } int inner(int z) { return 100 + z; } writeln(f(3), inner(1));
+    15 101
+int inner(int z) { return 100 + z; } int f(int k) { int inner(int a, int b) { return a * b; } return inner(5, k); } writeln(f(3), inner(1));
+    15 101
+int f(int k) { { int g(int a) { return a; } writeln(g(1)); } { int g(int a, int b) { return a + b; } writeln(g(1, 2)); } return 0; } f(1);
+    1
+    3
+int f(int k) { int length(str s, int n) { return 7; } return length("abc", 1); } writeln(f(1), length("abc"));
+    7 3
+int f(int k) { int inner() { return k; } int inner() { return 2; } return inner(); } writeln(f(1));
+    [1] t.rea:1: function 'inner' is defined twice: line 1 has it already.
+int f(int k) { int inner = 4; int inner() { return k; } return inner; } writeln(f(1));
+    4
+int f(int k) { int g() { return k; } int g = 4; return g; } writeln(f(1));
+    4
+int f(int k) { int f(int a, int b) { return a * b; } return f(k, 2); } writeln(f(4));
+    8
+int f(int k) { int t = spawn show(k); join t; void show(int n) { writeln("n", n); } return 0; } f(4);
+    [1] t.rea:1: identifier 'show' not in scope.
+int f(int k) { void show(int n) { writeln("n", n); } int t = spawn show(k); join t; return 0; } f(4);
+    n 4
+int f(int k) { T id<T>(T a) { return a; } return id(k) + id<int>(2); } writeln(f(4));
+    6
+int fact(int n) { int go(int m, int acc) { if (m <= 1) return acc; return go(m - 1, acc * m); } return go(n, 1); } writeln(fact(5));
+    120
+int f(int k) { int even(int n) { if (n == 0) return 1; return odd1(n - 1); } int odd1(int n) { if (n == 0) return 0; return even(n - 1); } return even(k); } writeln(f(4), f(5));
+    [1] t.rea:1: identifier 'odd1' not in scope.
+{ int g(int a) { return a; } writeln(g(1)); } { int g(int a, int b) { return a + b; } writeln(g(1, 2)); }
+    1
+    3
+{ int g(int a) { return a; } writeln(g(1)); } writeln(g(2));
+    [1] t.rea:1: identifier 'g' not in scope.
+int g(int a) { return 50; } { int g(int a, int b) { return a + b; } writeln(g(1, 2)); } writeln(g(2));
+    3
+    50
+int f(int k) { int odd1(int n); int even(int n) { if (n == 0) return 1; return odd1(n - 1); } int odd1(int n) { if (n == 0) return 0; return even(n - 1); } return even(k); } writeln(f(4), f(5));
+    1 0
+int f(int k) { int odd1(int n); return odd1(k); } writeln(f(4));
+    [1] t.rea:1: function 'odd1' is declared on line 1, but its body is missing.
+int f(int k) { int r = inner(2); int inner(int z) { return z * k; } return r + inner(5); } int inner(int z) { return 1000; } writeln(f(3));
+    1015
+class W { int n = 2; } void show(W self) { writeln("show", self.n); } W w = new W(); show(w);
+    show 2
+class W { int n = 2; } int f() { void show(W self) { writeln("show", self.n); } W w = new W(); show(w); return 0; } f();
+    show 2
+class W { int n = 2; int twice() { int two() { return my.n * 2; } my.n = 5; return two(); } } writeln(new W().twice());
+    10
+class W { int n = 2; W() { void put(int v) { my.n = v; } put(8); } } writeln(new W().n);
+    8
+class V { int g() { return 1; } } class W extends V { int g() { int up() { return super.g() + 10; } return up(); } } writeln(new W().g());
+    11
+int f(int k) { int inner(int z) { return z; } return inner; } writeln(f(1));
+    [1] t.rea:1: 'inner' is a function: call it, 'inner(...)'.
+int f(int k) { int inner(int z) { return z; } int g = inner(1, 2); return g; } writeln(f(1));
+    [1] t.rea:1: Too many arguments for 'inner'.
+int f(int k) { int inner(int z) { return z; } return inner("a", 2) + inner(); } writeln(f(1));
+    [1] t.rea:1: Too many arguments for 'inner'.
+    t.rea:1: Not enough arguments for 'inner'.
+int f(int k) { int inner(int z = 4) { return z; } return inner() + inner(1); } writeln(f(1));
+    5
+int f(int k) { int inner(int z = k) { return z; } return inner() + inner(1); } writeln(f(7));
+    8
+class A { int m(int k) { int m(int z) { return z * k; } return m(5); } } writeln(new A().m(3));
+    15
+class A { int m(int k) { int a1(int z) { int b1(int y) { return y + k + z; } return b1(1); } return a1(5); } } writeln(new A().m(3));
+    9
+class A { int count = 0; void run() { void work() { my.count++; } int t = spawn work(); join t; int u = spawn work(); join u; } } A a = new A(); a.run(); writeln(a.count);
+    2
+int f(int k) { int inner(int z = k) { return z; } { int k = 50; writeln(k); return inner(); } } writeln(f(7));
+    [1] t.rea:1: 'inner' has a default value that reads 'k', which is a local variable here: give the value.
+int f(int k) { int inner(int z = k) { return z; } int second() { return inner(); } return second(); } writeln(f(7));
+    7
+int f(int k) { int inner(int z) { return inner(z + 1); } return inner(k); } f(1);
+    [1] t.rea:1: VM Error: Call stack overflow.
+int f(int k) { void inner(int z) { int a[2]; writeln(a[z]); } int t = spawn inner(5); join t; return 1; } f(1);
+    [1] t.rea:1: Index 5 out of bounds [0..1] in dimension 1.
+int f(int k) { int inner(int z) { return 1; } inner; return 1; } f(1);
+    [1] t.rea:1: 'inner' is a function: call it, 'inner(...)'.
+class A { int v = 1; int m() { int v = 5; int get() { return v + my.v; } return get(); } } writeln(new A().m());
+    6
+class A { const int K = 6; int m() { int get() { return K; } return get(); } } writeln(new A().m());
+    6
+class A { int v = 6; int m() { int get() { return v; } return get(); } } writeln(new A().m());
+    [1] t.rea:1: 'v' is a field of this class: write 'my.v'.
+int f() { int g(int n) { int g(int q) { return q + 1; } return g(n) * 2; } return g(3); } writeln(f());
+    8
+int g(int n) { return n; } int f(int n) { int r = g(n); int g(int q) { return q + 100; } return r + g(n); } writeln(f(3));
+    106
+
+# Modules: whose names are whose, and what of a module can be used from outside.
+@a.rea module A { class Node { int a; int twice() { return 2 * my.a; } } int counter = 1; const int STEP = 10; int helper(int x) { return x + STEP; } export int run() { Node n = new Node(); n.a = 4; counter++; writeln("A ", n.twice(), " ", counter, " ", helper(1)); return n.a; } }
+@b.rea module B { class Node { str x; int y; int z; int twice() { return 20 * my.z; } } int counter = 100; const int STEP = 1000; int helper(int x) { return x + STEP; } export int run() { Node n = new Node(); n.x = "ex"; n.y = 7; n.z = 3; counter++; writeln("B ", n.x, " ", n.twice(), " ", counter, " ", helper(1)); return n.y; } }
+@a2.rea module A2 { int counter = 1; const int STEP = 10; const str NAME = "one"; int helper(int x) { return x + STEP; } export int run() { counter++; writeln("A ", counter, " ", helper(1), " ", NAME); return counter; } }
+@b2.rea module B2 { int counter = 100; const int STEP = 1000; const str NAME = "two"; int helper(int x) { return x + STEP; } export int run() { counter++; writeln("B ", counter, " ", helper(1), " ", NAME); return counter; } }
+#import "a2.rea";\n#import "b2.rea";\nint counter = 7; const int STEP = 3; const str NAME = "main"; int helper(int x) { return x * STEP; } writeln(A2.run(), " ", B2.run()); writeln(A2.run(), " ", counter, " ", helper(2), " ", NAME);
+    A 2 11 one
+    B 101 1001 two
+    2 101
+    A 3 11 one
+    3 7 6 main
+#import "a.rea";\n#import "b.rea";\nclass Node { float f; int twice() { return 5; } } int counter = 7; const int STEP = 3; int helper(int x) { return x * STEP; } Node n = new Node(); n.f = 1.5; writeln(A.run(), " ", B.run()); writeln(A.run(), " ", n.f, " ", n.twice(), " ", counter, " ", helper(2));
+    [1] ./b.rea:1: class 'Node' is declared twice: ./a.rea:1 has it already.
+    t.rea:3: class 'Node' is declared twice: ./a.rea:1 has it already.
+#import "a.rea";\n#import "a.rea" as Again;\nwriteln(A.run()); writeln(Again.run());
+    A 8 2 11
+    4
+    A 8 3 11
+    4
+#import "a.rea";\nwriteln(A.helper(1));
+    [1] t.rea:2: 'helper' is not exported from module 'A'.
+#import "a.rea";\nwriteln(A.counter);
+    [1] t.rea:2: 'counter' is not exported from module 'A'.
+#import "a.rea";\nwriteln(helper(1));
+    [1] t.rea:2: identifier 'helper' not in scope.
+#import "a.rea";\nwriteln(counter);
+    [1] t.rea:2: identifier 'counter' not in scope.
+#import "a.rea";\nNode n = new Node();
+    [1] t.rea:2: type 'Node' is not exported from its module.
+#import "a.rea";\nwriteln(run());
+    A 8 2 11
+    4
+#import "a.rea" as Other;\nwriteln(Other.run());
+    A 8 2 11
+    4
+#import "a.rea" as Other;\nwriteln(A.run());
+    A 8 2 11
+    4
+@v.rea module V { export int total = 5; export str name = "vee"; export const int LIMIT = 9; export int table[LIMIT]; int hidden = 1; export void bump() { total++; hidden++; } export int peek() { return hidden; } }
+#import "v.rea";\nwriteln(V.total, " ", V.name, " ", V.LIMIT, " ", length(V.table)); V.bump(); writeln(V.total, " ", V.peek()); V.total = 50; V.bump(); writeln(V.total, " ", total, " ", LIMIT);
+    5 vee 9 9
+    6 2
+    51 51 9
+#import "v.rea";\nint hidden = 40; int total = 70; V.bump(); writeln(V.peek(), " ", hidden, " ", V.total, " ", total);
+    2 40 6 70
+#import "v.rea";\nV.table[2] = 9; V.table[2]++; V.name += "!"; writeln(V.table[2], V.table[1], V.name);
+    10 0 vee!
+#import "v.rea";\ntotal = 8; V.bump(); writeln(total, V.total);
+    9 9
+#import "v.rea";\nint total() { return 3; } writeln(V.total, total());
+    5 3
+#import "v.rea";\nvoid f(int total) { writeln(total, V.total); } f(1);
+    1 5
+#import "v.rea";\nint main() { int total = 2; V.total = 6; writeln(total, V.total); return 0; }
+    2 6
+#import "v.rea";\nV.LIMIT = 3;
+    [1] t.rea:2: cannot assign to constant 'V.LIMIT'.
+#import "v.rea";\nwriteln(V.hidden);
+    [1] t.rea:2: 'hidden' is not exported from module 'V'.
+#import "v.rea";\nwriteln(hidden);
+    [1] t.rea:2: identifier 'hidden' not in scope.
+#import "v.rea";\nwriteln(V.nothing);
+    [1] t.rea:2: 'nothing' is not exported from module 'V'.
+#import "v.rea";\nV.nothing();
+    [1] t.rea:2: 'nothing' is not exported from module 'V'.
+#import "v.rea";\nV.total();
+    [1] t.rea:2: 'V.total' is not a function.
+#import "v.rea";\nwriteln(V.peek);
+    [1] t.rea:2: member 'peek' is not a value exported from module 'V'.
+#import "v.rea";\nV.peek(3);
+    [1] t.rea:2: Too many arguments for 'V.peek'.
+#import "v.rea";\nconst int TWICE = V.LIMIT * 2; writeln(TWICE);
+    18
+#import "v.rea";\nint a[V.LIMIT];
+    [1] L2: the size of an array must be a number or a constant that this file declares above, and 'LIMIT' is neither.
+@c.rea module C { export const int SIZE = 4; const int INNER = 3; export const str WORD = "word"; export int total = 0; export int sum(int a = SIZE, int b = INNER) { total = total + a + b; return a + b; } export str name(int k) { int a = 1, b = 2; int grid[SIZE][INNER]; grid[3][2] = k; match grid[3][2] { case SIZE -> return "size"; case INNER -> return "inner"; case n if n > 100 -> return "big" + inttostr(n + a + b); default -> return "none"; } return "?"; } export int tries(int k) { int r = 0; try { r = k * 2; } catch (int e) { r = -1; } return r; } export str pick(int k) { switch (k) { case SIZE: case INNER: return "both"; default: return "other"; } } }
+#import "c.rea";\nwriteln(C.sum(), " ", C.sum(1), " ", C.sum(1, 2), " ", C.total);
+    7 4 3 14
+#import "c.rea";\nwriteln(C.name(4), " ", C.name(3), " ", C.name(200), " ", C.name(7), " ", C.tries(4));
+    size inner big203 none 8
+#import "c.rea";\nwriteln(C.pick(4), " ", C.pick(3), " ", C.pick(2));
+    both both other
+#import "c.rea";\nswitch (4) { case C.SIZE: writeln("size"); break; default: writeln("other"); }
+    size
+#import "c.rea";\nmatch 4 { case SIZE -> writeln("size"); default -> writeln("other"); }
+    size
+#import "c.rea";\nmatch 5 { case C.SIZE -> writeln("size"); default -> writeln("other"); }
+    other
+#import "c.rea";\nint f(int n = C.SIZE) { return n; } writeln(f());
+    4
+@pt.rea module T { export class Point { int x; int y; Point(int a = 3, int b = 4) { my.x = a; my.y = b; } int sum() { return my.x + my.y; } } export Point make() { return new Point(1, 2); } class Secret { int s; } export type alias Id = int; }
+#import "pt.rea";\nPoint p = new Point(); writeln(p.sum(), " ", T.make().sum(), " ", T.make().x);
+    7 3 1
+#import "pt.rea";\nT.Point p = T.make(); writeln(p.y);
+    [1] L2: a type is named without its module: write 'Point'.
+#import "pt.rea";\nclass Third extends Point { int z; Third() { super(5, 6); my.z = 7; } } Third t = new Third(); writeln(t.sum(), t.z);
+    11 7
+#import "pt.rea";\nclass Point { int q; } writeln("x");
+    [1] t.rea:2: class 'Point' is declared twice: ./pt.rea:1 has it already.
+#import "pt.rea";\nSecret s = new Secret();
+    [1] t.rea:2: type 'Secret' is not exported from its module.
+#import "pt.rea";\nPoint p = new Point(1, 2, 3);
+    [1] t.rea:2: Too many arguments for 'Point'.
+#import "pt.rea";\nwriteln(T.make().z);
+    [1] t.rea:2: Unknown field 'z' on class 'Point'.
+@bad1.rea module Bad1 {\n  export int f(int x) {\n    return y + 1;\n  }\n}
+@bad2.rea module Bad2 {\n  export int f(int x) {\n    return (x + 1;\n  }\n}
+@bad3.rea module Bad3 {\n  void show(int a) { writeln(a); }\n  export void f() { show(1, 2); }\n}
+@bad4.rea int notAModule = 3;
+@twice.rea module Twice { export int f() { return 1; } export int f() { return 2; } }
+#import "bad1.rea";\nwriteln(Bad1.f(1));
+    [1] ./bad1.rea:3: identifier 'y' not in scope.
+#import "bad2.rea";\nwriteln(Bad2.f(1));
+    [1] ./bad2.rea:3: expected ')' after the value in parentheses, found ';'.
+#import "bad3.rea";\nBad3.f();
+    [1] ./bad3.rea:3: Too many arguments for 'show'.
+#import "bad4.rea";\nwriteln(notAModule);
+    [1] t.rea:1: module file './bad4.rea' does not contain a module declaration.
+#import "twice.rea";\nwriteln(Twice.f());
+    [1] ./twice.rea:1: function 'f' is defined twice: line 1 has it already.
+#import "a.rea"\nwriteln(1);
+    1
+#import "a.rea" as;\nwriteln(1);
+    [1] L1: expected a name for the module after 'as', found ';'.
+#import "a.rea" as 3;\nwriteln(1);
+    [1] L1: expected a name for the module after 'as', found '3'.
+#import;\nwriteln(1);
+    [1] L1: expected the file of a module, as in '#import "shapes.rea";', found ';'.
+writeln(1);\n#import "a.rea";\nwriteln(A.run());
+    1
+    A 8 2 11
+    4
+int main() { writeln(A.run()); return 0; }\n#import "a.rea";
+    A 8 2 11
+    4
+#import "v.rea";\nwriteln(V.total(1));
+    [1] t.rea:2: 'V.total' is not a function.
+#import "v.rea";\nwriteln(V.peek(1, 2));
+    [1] t.rea:2: Too many arguments for 'V.peek'.
+#import "v.rea";\nwriteln(peek(1));
+    [1] t.rea:2: Too many arguments for 'V.peek'.
+#import "v.rea";\nV.bump(); bump(); writeln(peek(), V.peek());
+    3 3
+#import "t.rea";\nwriteln(1);
+    [1] t.rea:1: module file './t.rea' does not contain a module declaration.
+#import "pt.rea";\nclass Mine extends Secret { int z; } writeln(1);
+    [1] t.rea:2: class 'Secret' is not exported from its module.
+#import "pt.rea";\nint main() { Point t = new Point(); writeln(t.sum(), T.make().x, t.x); t.x = 9; writeln(t.sum()); return 0; }
+    7 1 3
+    13
+#import "pt.rea" as Shapes;\nint shapes = Shapes.make().x; writeln(shapes, Shapes.make().y); shapes = shapes + 1; writeln(shapes);
+    1 2
+    2
+#import "pt.rea" as shapes;\nPoint shapes = shapes.make(); writeln(shapes.sum(), shapes.make().sum());
+    3 3
+@hides.rea module Hides { class Inner { int v; } export type alias Shown = Inner; export Inner make() { Inner i = new Inner(); i.v = 8; return i; } export int read(Inner i) { return i.v; } }
+#import "hides.rea";\nwriteln(Hides.make().v, Hides.read(Hides.make()));
+    8 8
+#import "hides.rea";\nShown s = Hides.make(); writeln(s.v); Shown t = new Shown(); writeln(t.v);
+    8
+    0
+#import "hides.rea";\nInner s = Hides.make();
+    [1] t.rea:2: type 'Inner' is not exported from its module.
+const int N = 3; module Mm { const int N = 5; export int f() { return N; } } writeln(N, Mm.f());
+    3 5
+module Mm { const int N = 5; export int f() { return N; } } const int N = 3; writeln(N, Mm.f());
+    3 5
+module Mm { const int N = 5; export int f() { return N; } } writeln(N);
+    [1] t.rea:1: identifier 'N' not in scope.
+module Mm { const int N = 5; export int f() { return N; } } module Nn { const int N = 6; export int f() { return N; } } writeln(Mm.f(), Nn.f());
+    [1] L1: a file holds one module: put the second one into a file of its own.
+module Mm { int n = 5; export int f() { return n; } } int n = 3; writeln(n, Mm.f());
+    3 5
+module Mm { export const int N = 5; export int f() { return N; } } writeln(N, Mm.N, Mm.f());
+    5 5 5
+module Mm { export int f() { return 1; } } writeln(f(), Mm.f());
+    1 1
+@kk.rea module Kk { const int N = 5; export const int M = N * 2; export class Box { const int S = N + 1; int a[S]; int size() { return S; } } export int f() { return N; } export int g() { int a[N]; return length(a); } }
+@ll.rea module Ll { const int N = 6; export class Tin { const int S = N + 1; int size() { return S; } } export int f() { return N; } }
+#import "kk.rea";\n#import "ll.rea";\nconst int N = 3; int b[N]; Box q = new Box(); Tin t = new Tin(); writeln(N, length(b), Kk.f(), Ll.f(), Kk.g(), Kk.M, q.size(), length(q.a), t.size());
+    3 3 5 6 5 10 6 6 7
+#import "kk.rea";\nclass My extends Box { int get() { return S; } } My m = new My(); writeln(m.get(), Box.S, m.S);
+    6 6 6
+#import "kk.rea";\nclass My { const int L = Kk.M; int get() { return L; } } My m = new My(); writeln(m.get(), My.L);
+    10 10
+#import "kk.rea";\nclass My { const float L = Kk.M; float get() { return L / 4; } } My m = new My(); writeln(m.get(), My.L);
+    2.500000 10.000000
+#import "kk.rea";\nclass My { const int L = Kk.M + 1; int f = 3; } My m = new My(); writeln(m.L, m.f);
+    11 3
+#import "kk.rea";\nint main() { const int L = Kk.M + 1; writeln(L); return 0; }
+    11
+@kk.rea module Kk { const int N = 5; export const int M = N * 2; export int f() { return N; } export int late() { return LATER; } const int LATER = 8; }
+#import "kk.rea";\nint n = 4; writeln(n);
+    4
+#import "kk.rea";\nint n; n = 4; writeln(n, Kk.f());
+    4 5
+#import "kk.rea";\nint m = 4; writeln(m, Kk.M);
+    4 10
+#import "kk.rea";\nint main() { int n = 4; int m = 5; writeln(n, m, Kk.f()); return 0; }
+    4 5 5
+#import "kk.rea";\nint n() { return 7; } writeln(n(), Kk.f());
+    7 5
+#import "kk.rea";\nclass Aa { int n; int m; } Aa a = new Aa(); a.n = 3; a.m = 4; writeln(a.n, a.m);
+    3 4
+#import "kk.rea";\nwriteln(Kk.late());
+    8
+#import "kk.rea";\nfor (int n = 0; n < 2; n++) writeln(n);
+    0
+    1
+#import "kk.rea";\nint f(int n) { return n; } writeln(f(3));
+    3
+@size.rea module Size { export int g() { int a[OUTER]; return length(a); } }
+#import "size.rea";\nconst int OUTER = 3; writeln(Size.g());
+    [1] ./size.rea:1: the size of an array must be a number or a constant that this file declares above, and 'OUTER' is neither.
+@use.rea #import "kk.rea";\nmodule Use { const int DOUBLE = Kk.M * 2; export int g() { return DOUBLE; } export int h() { switch (20) { case DOUBLE: return 1; default: return 0; } } }
+#import "use.rea";\nwriteln(Use.g(), Use.h());
+    20 1
+@h.rea int helper() { return 5; } module Hh { export int f() { return helper(); } }
+@v.rea const int K = 5; int v = 6; module Vv { export int f() { return K + v; } }
+@two.rea module Aa { export int f() { return 1; } } module Bb { export int f() { return 2; } }
+@after.rea module Af { export int f() { return 1; } } writeln("after");
+@before.rea writeln("before"); module Be { export int f() { return 1; } }
+@none.rea int f() { return 1; }
+@empty.rea // nothing here
+@imp.rea #import "none.rea"\nmodule Im { export int f() { return 1; } }
+@cls.rea class Cc { int x = 4; } module Cm { export int f() { Cc c = new Cc(); return c.x; } }
+#import "h.rea"\nwriteln(Hh.f());
+    5
+#import "v.rea"\nwriteln(Vv.f());
+    11
+#import "two.rea"\nwriteln(Aa.f());
+    [1] ./two.rea:1: a file holds one module: put the second one into a file of its own.
+#import "two.rea"\nwriteln(Bb.f());
+    [1] ./two.rea:1: a file holds one module: put the second one into a file of its own.
+#import "after.rea"\nwriteln(Af.f());
+    after
+    1
+#import "before.rea"\nwriteln(Be.f());
+    before
+    1
+#import "none.rea"\nwriteln(f());
+    [1] t.rea:1: module file './none.rea' does not contain a module declaration.
+#import "none.rea" as Nn\nwriteln(Nn.f());
+    [1] t.rea:1: module file './none.rea' does not contain a module declaration.
+#import "empty.rea"\nwriteln("runs");
+    [1] t.rea:1: module file './empty.rea' does not contain a module declaration.
+#import "imp.rea"\nwriteln(Im.f());
+    [1] ./imp.rea:1: module file './none.rea' does not contain a module declaration.
+#import "cls.rea"\nwriteln(Cm.f());
+    4
+module Mm { int f() { return 1; } writeln(f()); }
+    1
+module Mm { export int v = 3; } module Nn { writeln("x"); }
+    [1] L1: a file holds one module: put the second one into a file of its own.
+int K = 3; module Mm { writeln(K); }
+    [1] t.rea:1: identifier 'K' not in scope yet: line 1 declares it.
+module Mm { export int v = 3; export const int K = 4; export class Cc { int x = 5; } export int f() { return g(); } int g() { return v + K; } int p = 1; } writeln(Mm.v, v, Mm.K, K, Mm.f(), f()); Mm.v = 10; writeln(v, f()); v = 20; writeln(Mm.f()); Cc c = new Cc(); writeln(c.x);
+    3 3 4 4 7 7
+    10 14
+    24
+    5
+module Mm { int g() { return 2; } } writeln(g());
+    [1] t.rea:1: identifier 'g' not in scope.
+module Mm { int g() { return 2; } } writeln(Mm.g());
+    [1] t.rea:1: 'g' is not exported from module 'Mm'.
+module Mm { int p = 1; } writeln(p);
+    [1] t.rea:1: identifier 'p' not in scope.
+module Mm { int p = 1; } writeln(Mm.p);
+    [1] t.rea:1: 'p' is not exported from module 'Mm'.
+module Mm { export int f() { return 7; } } int main() { writeln("self-test", f(), Mm.f()); return 0; }
+    self-test 7 7
+int main() { writeln("self-test", f(), Mm.f()); return 0; } module Mm { export int f() { return 7; } }
+    self-test 7 7
+module Mm { export int f() { return 7; } } int f() { return 8; } writeln(f(), Mm.f());
+    8 7
+module Mm { export int f() { return 7; } } module Mm { export int g() { return 8; } } writeln(f());
+    [1] L1: a file holds one module: put the second one into a file of its own.
+#import "h.rea"; writeln(1);
+    1
+#import "none.rea" writeln(1);
+    [1] L1: expected ';' after '#import', found 'writeln'.
+#import "own.rea"\nmodule Own { export int f() { return 1; } } writeln(Own.f());
+    [1] t.rea:1: unable to open module 'own.rea': No such file or directory.
+@own.rea module Own { export int g() { return 2; } }
+@u1.rea module Util { export int f() { return 1; } export int v = 1; }
+@u2.rea module Util { export int f() { return 2; } export int v = 2; }
+#import "u1.rea" as Aa\n#import "u2.rea" as Bb\nwriteln(Aa.f(), Bb.f(), Aa.v, Bb.v);
+    [1] t.rea:2: './u2.rea' declares module 'Util', which './u1.rea' has already.
+@big.rea int help(int a) { return a * 2; } const int K = 5; int v = 6; int main() { writeln("no"); return 0; } module Big { int v = 100; export int f() { return help(v) + K; } export int g() { return w(); } int w() { return v; } } int seven() { return 7; } writeln("init", help(1), v, K, seven(), Big.f(), f());
+#import "big.rea"\nint v = 1; const int K = 2; int help() { return 3; } writeln(v, K, help(), Big.f(), Big.g());
+    init 2 6 5 7 205 205
+    1 2 3 205 100
+#import "big.rea"\nwriteln(v);
+    [1] t.rea:2: identifier 'v' not in scope.
+#import "big.rea"\nwriteln(help(1));
+    [1] t.rea:2: identifier 'help' not in scope.
+#import "big.rea"\nwriteln(Big.help(1));
+    [1] t.rea:2: 'help' is not exported from module 'Big'.
+#import "big.rea"\nwriteln(seven());
+    [1] t.rea:2: identifier 'seven' not in scope.
+@bigm.rea module Bigm { export int f() { return help(1, 2); } } int help(int a) { return a; }
+#import "bigm.rea"\nwriteln(f());
+    [1] ./bigm.rea:1: Too many arguments for 'help'.
+@bigv.rea module Bigv { int p = 1; export int f() { return Bigv.p; } }
+#import "bigv.rea"\nwriteln(f());
+    1
+#import "big.rea"\nvoid t() { writeln(f()); int f = 3; writeln(f); } t();
+    [1] t.rea:2: 'f' is not a function.
+@ev.rea module Ev { export int v = 9; }
+#import "ev.rea"\nvoid t() { writeln(v); int v = 3; writeln(v, Ev.v); } t();
+    9
+    3 9
+@own.rea module Own { export int g() { return 2; } }
+@none.rea int f() { return 1; }
+@u1.rea module Util { export int f() { return 1; } export int v = 1; }
+@u2.rea module Util { export int f() { return 2; } export int v = 2; }
+@a1.rea #import "u1.rea";\nmodule Aa { export int a() { return f(); } }
+@a2.rea #import "u2.rea";\nmodule Bb { export int b() { return f(); } }
+@bigv.rea module Bigv { int p = 1; const int K = 7; str names[2] = ["x", "y"]; export int f() { Bigv.p = Bigv.p + 1; return Bigv.p * 10 + Bigv.K; } export str n(int i) { return Bigv.names[i]; } int h() { return 3; } export int hh() { return Bigv.h(); } }
+@bigw.rea module Bigw { const int K = 7; export void f() { Bigw.K = 3; } }
+@bigx.rea module Bigx { export int f() { return Bigx.q; } }
+@late.rea module Late { export void f() { writeln(z); int z = 1; } }
+@dup.rea module Dup { int a; int a; }
+@br1.rea module Br { export int f() { return Zz.f(); } }
+@miss.rea #import "nowhere.rea";\nmodule Miss { export int f() { return Nn.f(); } }
+@cy1.rea #import "cy2.rea";\nmodule Cya { export int f() { return Cyb.g(); } }
+@cy2.rea #import "cy1.rea";\nmodule Cyb { export int g() { return Cya.f(); } }
+@big.rea int help(int a) { return a * 2; } const int K = 5; int v = 6; int main() { writeln("no"); return 0; } module Big { int v = 100; export int f() { return help(v) + K; } export int g() { return w(); } int w() { return v; } export const int M = 8; export int q = 9; } int seven() { return 7; } writeln("init", help(1), v, K, seven(), Big.f(), f(), M, q, Big.M, Big.q); class Side { int x = 3; }
+@bigm.rea module Bigm { export int f() { return help(1, 2); } } int help(int a) { return a; }
+@bign.rea module Bign { export void f() { K = 3; v = true; } } const int K = 2; int v;
+#import "own.rea"\nmodule Own { export int f() { return 1; } } writeln(Own.f());
+    [1] t.rea:2: module 'Own' is declared twice: './own.rea' has it already.
+#import "u1.rea" as Aa\n#import "u2.rea" as Bb\nwriteln(Aa.f(), Bb.f(), Aa.v, Bb.v);
+    [1] t.rea:2: './u2.rea' declares module 'Util', which './u1.rea' has already.
+#import "a1.rea"\n#import "a2.rea"\nwriteln(a(), b());
+    [1] ./a2.rea:1: './u2.rea' declares module 'Util', which './u1.rea' has already.
+#import "none.rea"\nwriteln(f());
+    [1] t.rea:1: module file './none.rea' does not contain a module declaration.
+#import "none.rea" as Nn\nwriteln(Nn.f());
+    [1] t.rea:1: module file './none.rea' does not contain a module declaration.
+#import "nowhere.rea"\nwriteln(Nn.f());
+    [1] t.rea:1: unable to open module 'nowhere.rea': No such file or directory.
+#import "miss.rea"\nwriteln(Miss.f());
+    [1] ./miss.rea:1: unable to open module 'nowhere.rea': No such file or directory.
+#import "cy1.rea"\nwriteln(Cya.f());
+    [1] ./cy2.rea:1: Cyclic module dependency detected involving './cy1.rea'.
+#import "bigv.rea"\nwriteln(f(), n(1), hh());
+    27 y 3
+#import "bigw.rea"\nf();
+    [1] ./bigw.rea:1: cannot assign to constant 'Bigw.K'.
+#import "bigx.rea"\nwriteln(f());
+    [1] ./bigx.rea:1: identifier 'Bigx.q' not in scope.
+#import "late.rea"\nf();
+    [1] ./late.rea:1: identifier 'z' not in scope yet: line 1 declares it.
+#import "dup.rea"\nwriteln(1);
+    [1] ./dup.rea:1: duplicate variable 'a' in this scope: line 1 declares it already.
+#import "br1.rea"\nwriteln(f());
+    [1] ./br1.rea:1: identifier 'Zz' not in scope.
+#import "big.rea"\nint v = 1; const int K = 2; int help() { return 3; } writeln(v, K, help(), Big.f(), Big.g(), M, q);
+    init 2 6 5 7 205 205 8 9 8 9
+    1 2 3 205 100 8 9
+#import "big.rea"\nwriteln(v);
+    [1] t.rea:2: identifier 'v' not in scope.
+#import "big.rea"\nwriteln(help(1));
+    [1] t.rea:2: identifier 'help' not in scope.
+#import "big.rea"\nwriteln(Big.help(1));
+    [1] t.rea:2: 'help' is not exported from module 'Big'.
+#import "big.rea"\nwriteln(seven());
+    [1] t.rea:2: identifier 'seven' not in scope.
+#import "big.rea"\nvoid t() { writeln(f()); int f = 3; writeln(f); } t();
+    [1] t.rea:2: 'f' is not a function.
+#import "bigm.rea"\nwriteln(f());
+    [1] ./bigm.rea:1: Too many arguments for 'help'.
+#import "bign.rea"\nf();
+    [1] ./bign.rea:1: cannot assign to constant 'K'.
+module Mm { int p = 1; export int f() { return Mm.p; } const int K = 3; export int g() { return Mm.K; } } writeln(f(), g());
+    1 3
+module Mm { int f(int a) { return a; } writeln(f(1, 2)); }
+    [1] t.rea:1: Too many arguments for 'f'.
+module Mm { export int f(int a) { return a; } } writeln(f(1, 2));
+    [1] t.rea:1: Too many arguments for 'Mm.f'.
+@shape.rea module Shape { export class Shape { const int SIDES = 4; int w = 2; int area() { return my.w * SIDES; } } export int count = 1; }
+#import "shape.rea"\nShape s = new Shape(); writeln(s.area(), Shape.count, Shape.SIDES);
+    8 1 4
+#import "shape.rea"\nShape shape = new Shape(); writeln(shape.area(), Shape.count);
+    8 1
+module Mm { const int B = A; const int A = 3; export int f() { return B; } } writeln(Mm.f());
+    [1] t.rea:1: identifier 'A' not in scope yet: line 1 declares it.
+module Mm { int b = a; int a = 3; export int f() { return b; } } writeln(Mm.f());
+    [1] t.rea:1: identifier 'a' not in scope yet: line 1 declares it.
+module Mm { export int v = 3; export void show() { writeln(v); } } Mm.show(); writeln(Mm.v);
+    3
+    3
+module Mm { export int v = w; int w = 2; } writeln(Mm.v);
+    [1] t.rea:1: identifier 'w' not in scope yet: line 1 declares it.
+module Mm { export int v = 3; } const int A = Mm.v; writeln(A);
+    [1] t.rea:1: Constant 'A' must be compile-time evaluable.
+module Mm { export int v = 3; } const int A = v; writeln(A);
+    [1] t.rea:1: the value of a constant must be a constant, and 'v' is a variable.
+module Mm { export const int V = 3; } const int A = Mm.V + 1; writeln(A);
+    4
+module Mm { int v = 3; const int A = v; export int f() { return A; } } writeln(Mm.f());
+    [1] L1: the value of a constant must be a constant, and 'v' is a variable.
+@shapes.rea module Shapes { int n = 2; export int count() { return n; } export int size = 9; }
+@user.rea #import "shapes.rea";\nmodule User { int shapes = Shapes.count() + 1; export int f() { return shapes; } }
+#import "shapes.rea";\nint shapes = Shapes.count();\nwriteln(shapes);
+    2
+#import "shapes.rea";\nint shapes = Shapes.size;\nwriteln(shapes);
+    9
+#import "shapes.rea";\n#import "user.rea";\nwriteln(User.f());
+    3
+#import "shapes.rea";\nwriteln(shapes);\nint shapes = 3;
+    [1] t.rea:2: identifier 'shapes' not in scope.
+#import "shapes.rea";\nint main() { int shapes = Shapes.count(); writeln(shapes); return 0; }
+    2
+#import "shapes.rea";\nint x = size;\nint size = 4;\nwriteln(x);
+    [1] t.rea:2: identifier 'size' not in scope yet: line 3 declares it.
+#import "shapes.rea";\nint x = size;\nwriteln(x);
+    9
+#import "shapes.rea" as Sh;\nint sh = Sh.count();\nwriteln(sh);
+    2
+#import "shapes.rea";\nint main() { int shapes = Shapes.count(); writeln(shapes, Shapes.count()); shapes = 5; writeln(shapes); return 0; }
+    2 2
+    5
+#import "shapes.rea";\nint f() { int shapes = Shapes.size; { int shapes = Shapes.count(); writeln(shapes); } return shapes; }\nwriteln(f());
+    2
+    9
+#import "shapes.rea";\nint main() { int x = size; int size = 4; writeln(x, size); return 0; }
+    9 4
+@size.rea module Size { const int K = OUTER; export int g() { return K; } }
+#import "size.rea";\nconst int OUTER = 3; writeln(Size.g());
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export int g() { return OUTER; } }
+#import "size.rea";\nconst int OUTER = 3; writeln(Size.g());
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+#import "size.rea";\nint OUTER = 3; writeln(Size.g());
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export int g() { return outer(); } }
+#import "size.rea";\nint outer() { return 3; } writeln(Size.g());
+    [1] ./size.rea:1: identifier 'outer' not in scope.
+@size.rea module Size { export int g() { return K; } } const int K = OUTER;
+#import "size.rea";\nconst int OUTER = 3; writeln(Size.g());
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export int g() { return K; } } const int K = 7;
+#import "size.rea";\nconst int K = 3; writeln(Size.g(), K);
+    7 3
+@size.rea module Size { export int g() { int a[K]; return length(a); } } const int K = 7;
+#import "size.rea";\nconst int K = 3; writeln(Size.g(), K);
+    [1] ./size.rea:1: the size of an array must be a number or a constant that this file declares above, and 'K' is neither.
+@size.rea const int K = 7; module Size { export int g() { int a[K]; return length(a); } }
+#import "size.rea";\nconst int K = 3; writeln(Size.g(), K);
+    7 3
+@size.rea module Size { export int g() { OUTER = 5; return 1; } }
+#import "size.rea";\nint OUTER = 3; writeln(Size.g(), OUTER);
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export int g() { return OUTER[1]; } }
+#import "size.rea";\nconst int OUTER[2] = [3, 4]; writeln(Size.g());
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export class Box { int x = OUTER; } }
+#import "size.rea";\nconst int OUTER = 3; Box b = new Box(); writeln(b.x);
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export int g(int n = OUTER) { return n; } }
+#import "size.rea";\nconst int OUTER = 3; writeln(Size.g());
+    [1] ./size.rea:1: identifier 'OUTER' not in scope.
+@size.rea module Size { export int g() { Outer o = new Outer(); return 3; } }
+#import "size.rea";\nclass Outer { int x = 3; } writeln(Size.g());
+    [1] ./size.rea:1: type 'Outer' is not in scope.
+@size.rea module Size { export int g(Outer o) { return o.x; } }
+#import "size.rea";\nclass Outer { int x = 3; } writeln(Size.g(new Outer()));
+    [1] ./size.rea:1: type 'Outer' is not in scope.
+@size.rea module Size { export Outer g() { return new Outer(); } }
+#import "size.rea";\nclass Outer { int x = 3; } writeln(Size.g().x);
+    [1] ./size.rea:1: type 'Outer' is not in scope.
+@size.rea module Size { export int g() { return Outer.K; } }
+#import "size.rea";\nclass Outer { const int K = 3; } writeln(Size.g());
+    [1] ./size.rea:1: class 'Outer' is not in scope.
+@size.rea module Size { class In extends Outer { int y = 1; } export int g() { In i = new In(); return i.x + i.m(); } }
+#import "size.rea";\nclass Outer { int x = 3; } writeln(Size.g());
+    [1] ./size.rea:1: class 'Outer' is not in scope.
+@size.rea module Size { export int g() { Row r = 4; return r; } }
+#import "size.rea";\ntype alias Row = int; writeln(Size.g());
+    [1] ./size.rea:1: type 'Row' is not in scope.
+@size.rea module Size { export int g() { Outer o = new Outer(); return o.x; } } class Outer { int x = 4; }
+#import "size.rea";\nwriteln(Size.g());
+    4
+@size.rea class Outer { int x = 4; } module Size { export int g() { Outer o = new Outer(); return o.x; } }
+#import "size.rea";\nwriteln(Size.g());
+    4
+#import "size.rea";\nOuter o = new Outer(); writeln(o.x);
+    [1] t.rea:2: type 'Outer' is not exported from its module.
+@size.rea module Size { export int g() { Late l = new Late(); return l.x; } class Late { int x = 6; } }
+#import "size.rea";\nwriteln(Size.g());
+    6
+@size.rea module Size { class Sec { int x = 3; } }
+#import "size.rea";\nclass In extends Sec { int y = 1; } class Up extends In { } Up i = new Up(); writeln(i.x, i.y, i.m());
+    [1] t.rea:2: class 'Sec' is not exported from its module.
+@size.rea module Size { class Sec { const int K = 5; } export int g() { return Sec.K; } }
+#import "size.rea";\nwriteln(Size.g(), Sec.K);
+    [1] t.rea:2: class 'Sec' is not exported from its module.
+@size.rea module Size { type alias Num = int; export Num g() { Num n = 5; return n; } }
+#import "size.rea";\nwriteln(Size.g()); Num k = 3; writeln(k);
+    [1] t.rea:2: type 'Num' is not exported from its module.
+@size.rea module Size { export type alias Num = int; export Num g() { Num n = 5; return n; } }
+#import "size.rea";\nwriteln(Size.g()); Num k = 3; writeln(k);
+    5
+    3
+@size.rea module Size { export int OUTER = 5; }
+#import "size.rea";\nclass Box { int x = OUTER; } Box b = new Box(); writeln(b.x);
+    [1] t.rea:2: the default of a field must be a constant, and 'OUTER' is a variable.
+#import "size.rea";\nclass Box { int x = Size.OUTER; } Box b = new Box(); writeln(b.x);
+    [1] t.rea:2: class field defaults must be compile-time constants (e.g. = 0, = "", = true); set computed values in a constructor or with 'new T { field: value }'.
+@over.rea module Over { export class A { void m() { } } export class B extends A { int m() { return 1; } } export int f() { return 3; } }
+@other.rea module Other { export int g() { return 4; } }
+#import "over.rea";\n#import "other.rea";\nwriteln(Over.f(), Other.g());
+    [1] ./over.rea:1: method 'm' of class 'B' must have the parameters and the result that it has in class 'A', which 'B' extends.
+@again.rea module Again { export class A { int x = 1; } export class B extends A { str x = "b"; } export int f() { return 3; } }
+#import "again.rea";\n#import "other.rea";\nwriteln(Again.f(), Other.g());
+    [1] ./again.rea:1: the field 'x' has another type in class 'A', which 'B' extends: the two are one field.
+@fine.rea module Fine { export class A { int x = 1; } }
+#import "fine.rea";\nclass B extends A { int x = 5; } writeln(new B().x, new A().x);
+    5 1
+#import "fine.rea";\nclass B extends A { str x = "5"; } writeln(new B().x, new A().x);
+    [1] t.rea:2: the field 'x' has another type in class 'A', which 'B' extends: the two are one field.
+
+# What a module does when it is loaded, in the order of the source.
+module M { export int f(int k) { int inner(int z) { return z * k; } return inner(5); } } writeln(M.f(2));
+    10
+module M { export int f(int k) { int inner(int z) { return z * k; } return inner(5); } int inner(int z) { return 9; } export int g() { return inner(1); } } writeln(M.f(2), M.g());
+    10 9
+module M { int f(int k) { int inner(int z) { return z * k; } return inner(5); } export int g() { return f(1); } } writeln(M.g());
+    5
+module M { export int g() { return f(1); } int f(int k) { int inner(int z) { return z * k; } return inner(5); } } writeln(M.g());
+    5
+writeln(f(2)); int f(int k) { int inner(int z) { return z * k; } return inner(5); }
+    10
+int g() { return f(2); } int f(int k) { int inner(int z) { return z * k; } return inner(5); } writeln(g());
+    10
+class A { int outer(int k) { int inner(int z) { return z * k; } return my.inner(2); } } writeln(new A().outer(3));
+    [1] t.rea:1: Unknown method 'inner' on class 'A'.
+module M { export class A { int v = 2; int outer(int k) { int inner(int z) { return z * k + my.v; } return inner(2); } } } writeln(new A().outer(3));
+    8
+module M { int x = 0; void add(int k) { void one() { x++; } for (int i = 0; i < k; i++) one(); } add(3); export int get() { return x; } } writeln(M.get());
+    3
+module M { int x = 1; { int g(int a) { return a + x; } x = g(4); } export int get() { return x; } } writeln(M.get());
+    5
+module M { export int f(int k) { int inner(int z) { return z * k; } return inner(5); } export int g(int k) { int inner(int z) { return z + k; } int two(int z) { return inner(z) + 1; } return two(5); } } int inner(int z) { return 7; } writeln(M.f(3), M.g(3), inner(1));
+    15 9 7
+module M { export void go(int k) { void show(int n) { writeln("n", n + k); } int t = spawn show(3); join t; } } M.go(4);
+    n 7
+int f(int k) { int odd1(int n); int even(int n) { if (n == 0) return 1; return odd1(n - 1); } int odd1(int n) { if (n == 0) return 0; return even(n - 1); } return even(k); } writeln(f(4), f(5));
+    1 0
+module M { int x = 0; void add(int k) { x = x + k; } add(3); export int get() { return x; } } writeln(M.get());
+    3
+module M { export int x = 1; x = 5; } writeln(M.x);
+    5
+module M { export int x = 1; writeln("in M"); } writeln(M.x);
+    in M
+    1
+module M { writeln("in M"); } writeln("main");
+    in M
+    main
+module M { export int x = 1; { x = 6; } } writeln(M.x);
+    6
+module M { export int x = 1; for (int i = 0; i < 3; i++) x += i; } writeln(M.x);
+    4
+module M { export int x = 1; if (x == 1) x = 9; } writeln(M.x);
+    9
+module M { export int x = 1; x = 5; export int y = x; } writeln(M.x, " ", M.y);
+    5 5
+module M { void add(int k) { x = x + k; } add(3); export int x = 0; } writeln(M.x);
+    0
+module M { void add(int k) { x = x + k; } export int x; add(3); } writeln(M.x);
+    3
+module M { x = 5; export int x = 1; } writeln(M.x);
+    [1] t.rea:1: identifier 'x' not in scope yet: line 1 declares it.
+module M { class A { int v = 3; int get() { return my.v; } } A a = new A(); writeln("get", a.get()); a.v = 8; export int w = a.get(); } writeln(M.w);
+    get 3
+    8
+module M { export int a[3]; for (int i = 0; i < 3; i++) a[i] = i * i; } for (int i = 0; i < 3; i++) writeln(M.a[i]);
+    0
+    1
+    4
+module M { export int s = 0; int t[3] = [1, 2, 3]; for (int i = 0; i < 3; i++) { int k = t[i]; s += k; } int i = 9; s += i; } writeln(M.s);
+    15
+module M { export int s = 0; { int k = 4; s += k; } { str k = "ab"; s += length(k); } } int k = 7; writeln(M.s, " ", k);
+    6 7
+module M { export int s = 0; void go() { s++; } int t = spawn go(); join t; } writeln(M.s);
+    1
+module M { export int s = 0; while (s < 5) { s++; if (s == 3) break; } } writeln(M.s);
+    3
+module M { export str s = "a"; switch (s) { case "a": s = "b"; break; default: s = "c"; } } writeln(M.s);
+    b
+module M { export int s = 2; try { s = 3; } catch (int e) { s = 4; } } writeln(M.s);
+    3
+module M { export int s = 2; match (s) { case 2 -> s = 7; default -> s = 9; } } writeln(M.s);
+    7
+module M { export int s = 2; return; } writeln(M.s);
+module M { const int K = 4; export int s = K; s *= K; } writeln(M.s);
+    16
+writeln("a"); return 3; writeln("b");
+    a
+{ writeln("a"); return; } writeln("b");
+    a
+if (true) { writeln("a"); return 4; } writeln("b");
+    a
+module M { writeln("a"); return; } writeln("b");
+    a
+module M { writeln("a"); { return; } } writeln("b");
+    a
+module M { writeln("a"); for (int i = 0; i < 2; i++) { return 5; } } writeln("b");
+    a
+module M { writeln("a"); halt(2); } writeln("b");
+    [2] a
+module M { break; } writeln("b");
+    [1] L1: Compiler error: 'break' statement outside of a loop.
+    Compilation failed with errors.
+module M { continue; } writeln("b");
+    [1] L1: Compiler error: 'continue' statement outside of a loop.
+    Compilation failed with errors.
+module M { export int f(int k) { int inner(int z) { return z * k; } return inner(5); } int inner(int z) { return 9; } export int g() { return inner(1); } } writeln(M.f(2), M.g());
+    10 9
+# a variable called textAttr, and crt's, which the routines for colours follow and set
+int textAttr = 3; writeln(textAttr); textAttr = 0; writeln(textAttr);
+    3
+    0
+#import "crt"\nwriteln(CRT.TextAttr); textcolor(2); writeln(CRT.TextAttr); CRT.TextAttr = 30; writeln("x"); textcolor(4); writeln(CRT.TextAttr); CRT.TextAttr = CRT.TextAttr - 13; writeln("y"); CRT.TextAttr = 7; writeln("z");
+    7
+    ^[[32;40m2
+    ^[[0m^[[1;93;44mx
+    ^[[0m^[[31;44m20
+    ^[[0m^[[37;40my
+    ^[[0mz
+#import "crt"\nint TextAttr = 3; writeln(TextAttr, " ", CRT.TextAttr); textcolor(1); writeln(TextAttr, " ", CRT.TextAttr);
+    3 7
+    ^[[34;40m3 1
+    ^[[0m
+# a field called like a constant is the field
+const int n = 5; class S { int n; void S(int a) { my.n = a; } int twice() { return my.n * 2; } } S p = new S(3); writeln(p.n); writeln(p.twice()); p.n = 4; writeln(p.n); writeln(n);
+    3
+    6
+    4
+    5
+class K { const int n = 7; int m; } class S { int n; } S p = new S(); p.n = 3; writeln(p.n); writeln(K.n);
+    3
+    7
+writeln(getfattr(".") & 1, " ", getfattr(".") | 1, " ", 1 & getfattr("."), " ", getfattr(".") ^ 1, " ", fileexists(".") & (1 > 2));
+    0 17 0 17 false
+writeln(length(paramstr(0)) > 3); str s = "a€"; printf("%c|%4c|", s[1], s[2]); writeln();
+    true
+    a| €|
+writeln("[", socketpeeraddr(9999), "]");
+    []
+str s = "xä"; writeln("ä" + 1, " ", "ä" + "b", " ", length("ä"), " ", s[2] == "ä", " ", s[2] == 'ä', " ", 'ä' + 1); writeln(fileexists("ä"), pos("ä", s), trim(" ä "), getenv("ä"), "|"); printf("%c%c%s|%c", "ä", 'ä', "ä", "a"); writeln();
+    ä1 äb 1 true true 229
+    false 2 ä |
+    äää|a
+int main() { char e = "z"; write(e); e = "y"; write(e); str s = "b"; e = s; writeln(e); e = "ä"; writeln(ord(e), " ", ord('ä')); char k = "ab"; return 0; }
+    [1] t.rea:1: Type mismatch: Cannot assign multi-character string to CHAR.
+    zyb
+    228 228
+class C { char c; str s = "ä"; void set(char x) { my.c = x; } } C c = new C(); c.set("z"); write(c.c); c.set("ä"); writeln(ord(c.c), c.s, length(c.s)); switch (c.s) { case "ä": writeln("yes"); break; default: writeln("no"); } match (c.s) { case "ä" -> writeln("yes"); default -> writeln("no"); }
+    z228 ä 1
+    yes
+    yes
+long double g = 0.1; const long double K = 0.1; long double third(long double e) { return e / 3; } long double tenth() { return 0.1; } bool same(float d) { return d == 0.1; } int main() { long double one = 1; long double x = 0.1; writeln(x == one / 10, " ", g == x, " ", K == x, " ", tenth() == x, " ", third(1.0) == one / 3, " ", same(one / 10)); writeln(one / 10 == 0.1, " ", x == 1 / 10.0, " ", -0.1 == -x, " ", 2 * 0.05 == x); x = 0.1; writeln(x * 10 == 1); return 0; }
+    true true true true true true
+    true true true true
+    true
+class C { long double v = 0.1; long double w; C() { my.w = 0.1; } } int main() { C c = new C(); long double one = 1; long double a[2] = [0.1, 0.2]; writeln(c.v == one / 10, " ", c.w == c.v, " ", a[0] == c.v); a[1] = 0.1; writeln(a[1] == a[0]); return 0; }
+    true true true
+    true
+class C { long double v = 0.1; } int main() { C c = new C(); long double one = 1; one = one / 10; writeln(c.v == one, " ", c.v * 10 == 1); c.v = 0.1; writeln(c.v == one, " ", c.v * 10 == 1); return 0; }
+    true true
+    true true
+class C { long double w; C() { my.w = 0.1; } } int main() { C c = new C(); long double one = 1; one = one / 10; writeln(c.w == one); return 0; }
+    true
+int main() { long double a[2] = [0.1, 0.2]; long double one = 1; one = one / 10; writeln(a[0] == one); a[1] = 0.1; writeln(a[1] == one); return 0; }
+    true
+    true
+class C { const long double K = 0.1; } int main() { long double one = 1; one = one / 10; writeln(C.K == one); return 0; }
+    true
+int main() { long double one = 1; one += 0.1; long double two = 1; two = two + 0.1; writeln(one == two, " ", one - 1 == two - 1); long double x = one > 1 ? 0.1 : 0.2; writeln(x == (two - two + 1) / 10); return 0; }
+    true true
+    true
+long double half(long double a, long double b = 0.1) { return a * b; } int main() { long double one = 1; writeln(half(1.0) == one / 10); return 0; }
+    true
+class C { long double v = 0.1; long double w; } int main() { C c = new C { w: 0.1 }; long double one = 1; writeln(c.w == one / 10, " ", c.v == c.w); C d = new C { v: 0.2 }; writeln(d.v == 2 * c.v); return 0; }
+    true true
+    true
+int main() { long double one = 1; int i = 1; writeln(one / 10 == 0.1, " ", one / 10 == 1 / 10.0, " ", one / 10 == i / 10, " ", one / 3 == 1 / 3); long double x = i / 3; writeln(x == one / 3); x = 1 / 3; writeln(x == one / 3); x = 2; x *= 0.1; writeln(x == 0.2, " ", x == one * 0.2); return 0; }
+    true true true true
+    true
+    true
+    true true
+class Node { int v = 4; Node Node(int x) { my.v = x; } } Node c = new Node(5); writeln(c.v); int n = 0; for (int i = 0; i < 100000; i++) { n = n + new Node(i % 3).v; } writeln(n, " ", (new Node(7)).v, " ", 1);
+    5
+    99999 7 1
+class Node { int v = 4; Node Node(int x) { my.v = x; return my; } } int two(Node a, int b) { return a.v * 10 + b; } writeln(two(new Node(5), 6)); Node a[2] = [new Node(1), new Node(2)]; writeln(a[0].v, " ", a[1].v);
+    56
+    1 2
+class Node { int v = 4; Node Node(int x) { my.v = x; return nil; } } class Sub extends Node { Sub(int y) { super(y + 1); } } Node c = new Node(5); writeln(c.v); Sub s = new Sub(8); writeln(s.v);
+    5
+    9
+str s = "a" "b" + "c"; writeln(s); str t[2] = ["alpha" "beta", 'x' "y"]; writeln(t[0], " ", t[1], " ", length("ä" "b"));
+    abc
+    alphabeta xy 2
+# An array passed by value keeps its elements while the variable changes, and the other way round.
+int m[3][3]; void fill() { for (int i = 0; i < 9; i++) m[i / 3][i % 3] = i; } int change(int p[3][3]) { m[0][0] = 40; m[1][2] = 41; return p[0][0] + 1; } void show(int p[3][3]) { writeln(p[0][0], p[0][1], p[1][1], p[1][2], p[2][2]); } void own(int p[3][3]) { p[1][1] = 100; show(p); show(m); m[1][1] = 101; show(p); show(m); } int row(int p[3]) { m[1][0] = 60; return p[0]; } fill(); m[1][change(m)] = 50; show(m); fill(); m[change(m)][1] += 50; show(m); fill(); own(m); fill(); m[1][row(m[1]) - 1] = 61; writeln(m[1][0], m[1][1], m[1][2]);
+    40 1 50 41 8
+    40 1 54 41 8
+    0 1 100 5 8
+    0 1 4 5 8
+    0 1 100 5 8
+    0 1 101 5 8
+    60 4 61
+int v[4]; void fill() { for (int i = 0; i < 4; i++) v[i] = i; } int changeOne(int p[4]) { v[3] = 42; v[0] = 43; return p[0] + 2; } int whole(int p[4]) { int n[4] = [9, 8, 7, 6]; v = n; return p[3]; } void nested(int p[4]) { void add(int k) { p[k] += 10; v[k] += 100; } add(1); add(2); writeln(p[1], p[2], v[1], v[2]); } fill(); v[changeOne(v)] = 5; writeln(v[0], v[1], v[2], v[3]); fill(); v[changeOne(v)] += 5; writeln(v[0], v[1], v[2], v[3]); fill(); v[whole(v)] = 1; writeln(v[0], v[1], v[2], v[3]); fill(); v[whole(v)] *= 2; writeln(v[0], v[1], v[2], v[3]); fill(); nested(v); writeln(v[0], v[1], v[2]); fill(); int w[4] = v; w[1] = 77; writeln(v[1], w[1]); v = w; w[2] = 78; writeln(v[1], v[2], w[2]);
+    43 1 5 42
+    43 1 7 42
+    9 8 7 1
+    9 8 7 12
+    11 12 101 102
+    0 101 102
+    1 77
+    77 2 78
+str names[3]; void fill() { for (int i = 0; i < 3; i++) names[i] = "n" + i; } int text(str p[3]) { names[1] = "new"; names[2][1] = 'X'; return 1; } fill(); names[text(names)] = "z"; writeln(names[0], names[1], names[2]); fill(); names[text(names)][1] = 'Q'; writeln(names[0], names[1], names[2]);
+    n0 z X2
+    n0 Qew X2
+class Item { int id; int list[3]; int grid[2][2]; str name; } class Box { int cells[4]; int rows[2][3]; Item one; void Box() { for (int i = 0; i < 4; i++) my.cells[i] = i; for (int i = 0; i < 6; i++) my.rows[i / 3][i % 3] = i; my.one = new Item(); my.one.id = 1; my.one.list[1] = 11; my.one.name = "abc"; } int touch(int p[4]) { my.cells[1] = 70; my.cells[2] = p[1]; return p[1]; } int touchRows(int p[2][3]) { my.rows[1][1] = 80; my.rows[0][0] = p[1][1]; return 1; } void run() { my.cells[my.touch(my.cells)] = 5; writeln(my.cells[0], my.cells[1], my.cells[2], my.cells[3]); my.rows[1][my.touchRows(my.rows)] += 5; writeln(my.rows[0][0], my.rows[1][0], my.rows[1][1], my.rows[1][2]); } } Box b = new Box(); b.run(); Item it = new Item(); it.list[0] = 3; it.grid[1][1] = 4; Item other = it; other.list[0] = 5; writeln(it.list[0], other.grid[1][1]);
+    0 5 1 3
+    4 3 85 5
+    5 4

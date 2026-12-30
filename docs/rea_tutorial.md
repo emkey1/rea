@@ -1,138 +1,154 @@
-# Tutorial: Writing a Rea Front End
+# Tutorial: a Graphics Program in Rea
 
-The Rea compiler is an experimental front end for PSCAL. This tutorial walks through
-building the compiler, running the SDL multi bouncing balls sample located at
-`Examples/rea/sdl/multibouncingballs`, and understanding every part of the
-program. Once you are comfortable with the 2D version, check out the
-`Examples/rea/sdl/multibouncingballs_3d` variant that renders a 3D boxed arena
-and now leans on the `BouncingBalls3DStepUltraAdvanced` extended builtin for fast
-physics, projection, and lighting hints.
+This tutorial goes through `multibouncingballs`, a program in which ninety balls bounce
+off the walls and off one another: how to run it, and what each part of it does. It is
+`examples/sdl/multibouncingballs` in this repository and
+`Examples/rea/sdl/multibouncingballs` in [PSCAL](https://github.com/emkey1/pscal). The
+[language reference](rea_language_reference.md) has the rules behind it.
 
-## Build the compiler
+## Run it
 
-1. Configure the project and enable SDL support:
-   ```sh
-   cmake -B build -DSDL=ON
-   ```
-   This generates build files in the `build` directory and turns on the SDL
-   graphics libraries required by the sample.
-2. Compile the `rea` target:
-   ```sh
-   cmake --build build --target rea
-   ```
-   The resulting executable is placed at `build/bin/rea`.
+The program needs a build with SDL, as PSCAL's is:
 
-## Install the PSCAL suite
-
-CMake installs the virtual machine and tools so the new front end can run:
 ```sh
-sudo cmake --install build
-```
-
-## Run the sample
-
-For headless environments, route SDL output to dummy drivers and allow SDL usage
-in the test harness:
-```sh
-export SDL_VIDEODRIVER=dummy
-export SDL_AUDIODRIVER=dummy
-export RUN_SDL=1
-```
-Invoke the compiler with the sample source:
-```sh
+cmake -B build
+cmake --build build --target rea
 build/bin/rea Examples/rea/sdl/multibouncingballs
 ```
 
-## Sample walkthrough
+A window opens; `Q` ends the program. In PSCAL's iOS and Mac apps the example is there
+already. On a machine without a screen `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy` in
+front of the command lets it run all the same.
 
-The program displays multiple balls that bounce and collide inside a window.
-Below is a section‑by‑section explanation of the source.
+## What the parts do
 
-### `Ball` class
+<!-- quotes ../examples/sdl/multibouncingballs -->
 
-#### Fields
-Each `Ball` instance tracks its position, velocity, and appearance:
-- `x`, `y` – current coordinates
-- `dx`, `dy` – velocity in pixels per frame
-- `mass` – used for collision response
-- `radius` – size of the drawn circle
-- `r`, `g`, `b` – color components
-- `active` – flag used by the main loop
+The program has two classes: a `Ball` knows its place, speed and look, and `BallsApp` has
+the window, the balls and the main loop. (`myself` is the object that a method was called
+for. `my` is the same word, shorter.)
 
-**Syntax notes:** Fields inside a `class` are declared with `<type> <name>;`, and every statement is terminated with a semicolon.
-
-#### `init`
-```rea
-Ball init(int w, int h, float minSpeed, float maxSpeed) {
-  my.radius = 8 + random(13);                   // Note that 'my' and 'myself' are interchangeable
-  my.x = my.radius + random(w - 2 * my.radius);
-  my.y = my.radius + random(h - 2 * my.radius);
-  int speedRange = trunc(maxSpeed - minSpeed + 1);
-  float speed = minSpeed + random(speedRange);
-  float angle = random(360) * (3.14159265 / 180.0);
-  my.dx = cos(angle) * speed / 60.0;
-  my.dy = sin(angle) * speed / 60.0;
-  if ((abs(my.dx) < 0.1) && (abs(my.dy) < 0.1)) {
-    my.dx = (minSpeed / 60.0) * 0.707;
-    my.dy = (minSpeed / 60.0) * 0.707;
-  }
-  my.r = random(206) + 50;
-  my.g = random(206) + 50;
-  my.b = random(206) + 50;
-  my.mass = my.radius * my.radius;
-  my.active = true;
-  return my;
-}
-```
-- Randomizes radius and position so the ball starts fully inside the window.
-- Chooses a random speed and direction; dividing by `60.0` converts pixels per
-  second to per frame.
-- Ensures a minimum speed so balls do not remain stationary.
-- Picks a bright RGB color and computes mass as area.
-
-**Syntax notes:** The method declaration begins with the return type `Ball` followed by the method name and typed parameters. `my` refers to the current instance. You can use `my` and `myself` interchageably.  They are identical in functionality.  
-
-Local variables such as `int speedRange` specify the type before the name, and `if` statements use parentheses around conditions and braces for blocks.
-
-#### `move`
-```rea
-void move(int maxX, int maxY) {
-  my.x = my.x + my.dx;
-  my.y = my.y + my.dy;
-  if ((my.x - my.radius) < 0) {
-    my.x = my.radius;
-    my.dx = -my.dx;
-  } else if ((my.x + my.radius) > maxX) {
-    my.x = maxX - my.radius;
-    my.dx = -my.dx;
-  }
-  if ((my.y - my.radius) < 0) {
-    my.y = my.radius;
-    my.dy = -my.dy;
-  } else if ((my.y + my.radius) > maxY) {
-    my.y = maxY - my.radius;
-    my.dy = -my.dy;
-  }
-}
-```
-Updates position and reflects velocity when the ball hits a window edge.
-
-**Syntax notes:** Arithmetic operators like `+` and `-` update fields, while `if`/`else if` branches control flow based on comparisons such as `<` and `>`.
-
-#### `draw`
-```rea
-void draw() {
-  setrgbcolor(my.r, my.g, my.b);
-  fillcircle(trunc(my.x), trunc(my.y), my.radius);
-}
-```
-Sets the draw color and renders the circle at the current location.
-
-**Syntax notes:** Function calls like `setrgbcolor` pass arguments in parentheses, and `void` indicates the method returns no value.
-
-### `BallsApp` class
+### `Ball`
 
 #### Constants and fields
+
+```rea
+const float WallBoost = 1.15;
+const float MinSpeed = 0.9;
+const float MaxSpeed = 12.0;
+float x;
+float y;
+float dx;
+float dy;
+float mass;
+int radius;
+int r;
+int g;
+int b;
+bool active;
+```
+
+- The constants belong to the class: `WallBoost` makes a ball a little faster at each
+  wall, and its speed stays between the other two.
+- `x` and `y` are the middle of the ball, `dx` and `dy` its speed in pixels per picture.
+- `mass` counts in collisions, `radius` is the size, `r`, `g` and `b` the color.
+
+A field is declared with a type and a name, as a variable is. Each ball has its own.
+
+#### `init`
+
+```rea
+Ball init(int w, int h, float minSpeed, float maxSpeed) {
+  myself.radius = 8 + random(13);
+  myself.x = myself.radius + random(w - 2 * myself.radius);
+  myself.y = myself.radius + random(h - 2 * myself.radius);
+  int speedRange = trunc(maxSpeed - minSpeed + 1);
+  float speed = minSpeed + random(speedRange);
+  // sin() and cos() take radians.
+  float angle = random(360) * 3.14159265 / 180.0;
+  myself.dx = cos(angle) * speed / 60.0;
+  myself.dy = sin(angle) * speed / 60.0;
+  if ((abs(myself.dx) < 0.1) && (abs(myself.dy) < 0.1)) {
+    myself.dx = (minSpeed / 60.0) * 0.707;
+    myself.dy = (minSpeed / 60.0) * 0.707;
+  }
+  myself.r = random(206) + 50;
+  myself.g = random(206) + 50;
+  myself.b = random(206) + 50;
+  myself.mass = myself.radius * myself.radius;
+  myself.active = true;
+  return myself;
+}
+```
+
+Gives the ball a random size, place, direction and color. `random(13)` is a whole number
+from 0 to 12. The place is chosen so that the ball is inside the window. The speed comes
+in pixels per second; divided by 60 it is pixels per picture. A ball that would hardly
+move gets a small speed.
+
+The method returns the ball itself, so that the caller can write
+`balls[i] = b.init(...)`. A whole number can be put into a `float`; `trunc` cuts a
+`float` down to a whole number.
+
+#### `clampSpeed` and `move`
+
+```rea
+void clampSpeed() {
+  if (myself.dx > MaxSpeed) myself.dx = MaxSpeed;
+  if (myself.dx < -MaxSpeed) myself.dx = -MaxSpeed;
+  if (myself.dy > MaxSpeed) myself.dy = MaxSpeed;
+  if (myself.dy < -MaxSpeed) myself.dy = -MaxSpeed;
+}
+
+void move(int maxX, int maxY) {
+  myself.x = myself.x + myself.dx;
+  myself.y = myself.y + myself.dy;
+  if ((myself.x - myself.radius) < 0) {
+    myself.x = myself.radius;
+    myself.dx = -myself.dx * WallBoost;
+    if (myself.dx <= 0.0) myself.dx = MinSpeed;
+    myself.clampSpeed();
+  } else if ((myself.x + myself.radius) > maxX) {
+    myself.x = maxX - myself.radius;
+    myself.dx = -myself.dx * WallBoost;
+    if (myself.dx >= 0.0) myself.dx = -MinSpeed;
+    myself.clampSpeed();
+  }
+  if ((myself.y - myself.radius) < 0) {
+    myself.y = myself.radius;
+    myself.dy = -myself.dy * WallBoost;
+    if (myself.dy <= 0.0) myself.dy = MinSpeed;
+    myself.clampSpeed();
+  } else if ((myself.y + myself.radius) > maxY) {
+    myself.y = maxY - myself.radius;
+    myself.dy = -myself.dy * WallBoost;
+    if (myself.dy >= 0.0) myself.dy = -MinSpeed;
+    myself.clampSpeed();
+  }
+}
+```
+
+`move` adds the speed to the place. If the ball is over an edge then, it is put back to
+it and its speed turned around, a little faster than before.
+
+`if` without braces covers one statement, `else if` asks further.
+
+#### `draw`
+
+```rea
+void draw() {
+  setrgbcolor(myself.r, myself.g, myself.b);
+  fillcircle(trunc(myself.x), trunc(myself.y), myself.radius);
+}
+```
+
+Chooses the color and fills a circle. Both are built-in functions of the virtual machine;
+they need no import. Upper and lower case make no difference: `SetRGBColor` is the same.
+
+### `BallsApp`
+
+#### Constants and fields
+
 ```rea
 const int WindowWidth = 1280;
 const int WindowHeight = 1024;
@@ -141,86 +157,96 @@ const int NumBalls = 90;
 const float MaxInitialSpeed = 250.0;
 const float MinInitialSpeed = 80.0;
 
+// Frame delay in milliseconds for the desired frame rate.
 int FrameDelay;
 Ball balls[NumBalls + 1];
 int maxX;
 int maxY;
 bool quit;
 ```
-- Constants describe the window size, frame rate, number of balls, and speed
-  range.
-- `FrameDelay` stores the milliseconds between frames.
-- `balls` holds all ball objects. Arrays in Rea are 0‑indexed; this sample starts from index `1` and allocates an extra slot for convenience.
-- `maxX` and `maxY` are the current drawable area.
-- `quit` tracks when the main loop should exit.
 
-**Syntax notes:** `const` prefixes immutable values. Arrays use square brackets with a size expression, and multiple variables of the same type can be declared sequentially.
+A constant can be the size of an array. Indexes begin at 0; this program begins to count
+its balls at 1 and has one place more for that.
 
 #### `init`
+
 ```rea
 void init() {
-  initgraph(WindowWidth, WindowHeight, "Multi Bouncing Balls in Rea");
+  int screenWidth = WindowWidth;
+  int screenHeight = WindowHeight;
+  if (getscreensize(screenWidth, screenHeight)) {
+    if (screenWidth < 640) screenWidth = 640;
+    if (screenHeight < 480) screenHeight = 480;
+  } else {
+    screenWidth = WindowWidth;
+    screenHeight = WindowHeight;
+  }
+  initgraph(screenWidth, screenHeight, "Multi Bouncing Balls in Rea");
   randomize();
-  my.maxX = getmaxx();
-  my.maxY = getmaxy();
-  my.FrameDelay = trunc(1000 / TargetFPS);
+  myself.maxX = getmaxx();
+  myself.maxY = getmaxy();
+  myself.FrameDelay = trunc(1000.0 / float(TargetFPS));
   int i = 1;
   while (i <= NumBalls) {
     Ball b = new Ball();
-    my.balls[i] = b.init(WindowWidth, WindowHeight, MinInitialSpeed, MaxInitialSpeed);
+    myself.balls[i] = b.init(myself.maxX + 1, myself.maxY + 1, MinInitialSpeed, MaxInitialSpeed);
     i = i + 1;
   }
-  my.quit = false;
+  myself.quit = false;
 }
 ```
-Initializes SDL, determines window bounds, computes the frame delay and
-instantiates each ball with random settings.
 
-**Syntax notes:** Object creation uses `new Type()`. The `while` loop runs while a condition is true, and `my.field` accesses a member of the current object.
+Asks for the size of the screen, opens a window, and makes the balls. `getscreensize`
+writes its answer into the two variables, and says whether it could.
+
+`new Ball()` makes an object. The array holds references to such objects, which are `nil`
+until something is put there. `float(TargetFPS)` makes a `float` of a whole number.
 
 #### `handleCollisions`
-Performs pairwise collision detection and response:
+
 ```rea
 void handleCollisions() {
   int i = 1;
   while (i <= NumBalls) {
-    if (my.balls[i].active) {
+    if (myself.balls[i].active) {
       int j = i + 1;
       while (j <= NumBalls) {
-        if (my.balls[j].active) {
-          float distSq = (my.balls[i].x - my.balls[j].x) * (my.balls[i].x - my.balls[j].x) +
-                         (my.balls[i].y - my.balls[j].y) * (my.balls[i].y - my.balls[j].y);
-          float sumR = my.balls[i].radius + my.balls[j].radius;
+        if (myself.balls[j].active) {
+          float distSq = (myself.balls[i].x - myself.balls[j].x) * (myself.balls[i].x - myself.balls[j].x) +
+                         (myself.balls[i].y - myself.balls[j].y) * (myself.balls[i].y - myself.balls[j].y);
+          float sumR = myself.balls[i].radius + myself.balls[j].radius;
           float sumR2 = sumR * sumR;
           if (distSq <= sumR2) {
             float dist = sqrt(distSq);
             if (dist == 0.0) dist = 0.001;
-            float nx = (my.balls[j].x - my.balls[i].x) / dist;
-            float ny = (my.balls[j].y - my.balls[i].y) / dist;
+            float nx = (myself.balls[j].x - myself.balls[i].x) / dist;
+            float ny = (myself.balls[j].y - myself.balls[i].y) / dist;
             float tx = -ny;
             float ty = nx;
-            float v1x = my.balls[i].dx;
-            float v1y = my.balls[i].dy;
-            float v2x = my.balls[j].dx;
-            float v2y = my.balls[j].dy;
+            float v1x = myself.balls[i].dx;
+            float v1y = myself.balls[i].dy;
+            float v2x = myself.balls[j].dx;
+            float v2y = myself.balls[j].dy;
             float v1n = v1x * nx + v1y * ny;
             float v1t = v1x * tx + v1y * ty;
             float v2n = v2x * nx + v2y * ny;
             float v2t = v2x * tx + v2y * ty;
-            float m1 = my.balls[i].mass;
-            float m2 = my.balls[j].mass;
+            float m1 = myself.balls[i].mass;
+            float m2 = myself.balls[j].mass;
             float new_v1n = (v1n * (m1 - m2) + 2 * m2 * v2n) / (m1 + m2);
             float new_v2n = (v2n * (m2 - m1) + 2 * m1 * v1n) / (m1 + m2);
-            my.balls[i].dx = new_v1n * nx + v1t * tx;
-            my.balls[i].dy = new_v1n * ny + v1t * ty;
-            my.balls[j].dx = new_v2n * nx + v2t * tx;
-            my.balls[j].dy = new_v2n * ny + v2t * ty;
+            myself.balls[i].dx = new_v1n * nx + v1t * tx;
+            myself.balls[i].dy = new_v1n * ny + v1t * ty;
+            myself.balls[j].dx = new_v2n * nx + v2t * tx;
+            myself.balls[j].dy = new_v2n * ny + v2t * ty;
+            myself.balls[i].clampSpeed();
+            myself.balls[j].clampSpeed();
             float overlap = sumR - dist;
             if (overlap > 0.0) {
-              my.balls[i].x = my.balls[i].x - (overlap / 2.0) * nx;
-              my.balls[i].y = my.balls[i].y - (overlap / 2.0) * ny;
-              my.balls[j].x = my.balls[j].x + (overlap / 2.0) * nx;
-              my.balls[j].y = my.balls[j].y + (overlap / 2.0) * ny;
+              myself.balls[i].x = myself.balls[i].x - (overlap / 2.0) * nx;
+              myself.balls[i].y = myself.balls[i].y - (overlap / 2.0) * ny;
+              myself.balls[j].x = myself.balls[j].x + (overlap / 2.0) * nx;
+              myself.balls[j].y = myself.balls[j].y + (overlap / 2.0) * ny;
             }
           }
         }
@@ -231,121 +257,94 @@ void handleCollisions() {
   }
 }
 ```
-Calculates the distance between each pair of balls, determines whether they
-overlap, swaps their velocities along the collision normal, and separates them
-if needed to prevent sticking.
 
-**Syntax notes:** Nested `while` loops allow iteration over pairs. Mathematical functions like `sqrt` are called in the same way as built‑ins in C, and temporary variables are typed with `float` or `int` as needed.
+Looks at each pair of balls once: the inner loop begins behind the outer one. Two balls
+touch if the distance of their middles isn't greater than both radii together; comparing
+the squares saves a square root for all the others. Then their speeds along the line
+between them are exchanged, by their masses, and they are moved apart so that they don't
+stick to each other.
 
-#### `update`
+`myself.balls[i].x` goes through a field, an element of an array and a field of that
+object, and can be assigned like a variable.
+
+#### `update` and `draw`
+
 ```rea
 void update() {
   int i = 1;
   while (i <= NumBalls) {
-    if (my.balls[i].active) my.balls[i].move(my.maxX, my.maxY);
+    if (myself.balls[i].active) myself.balls[i].move(myself.maxX, myself.maxY);
     i = i + 1;
   }
-  my.handleCollisions();
+  myself.handleCollisions();
 }
-```
-Moves every active ball and then processes collisions.
 
-**Syntax notes:** The method calls another method on the same class using `my.handleCollisions()` and uses an `if` statement to guard each ball's `move` call.
-
-#### `draw`
-```rea
 void draw() {
   cleardevice();
   int i = 1;
   while (i <= NumBalls) {
-    if (my.balls[i].active) my.balls[i].draw();
+    if (myself.balls[i].active) myself.balls[i].draw();
     i = i + 1;
   }
   updatescreen();
 }
 ```
-Clears the screen, draws each ball, and presents the new frame.
 
-**Syntax notes:** A simple loop iterates over the array, and `updatescreen()` flushes the drawing buffer.
+One picture: move all balls, then clear the window, draw them and show the result.
+`updatescreen()` is what makes the drawing visible.
+
+A method calls another one of its own object as `myself.handleCollisions()`; without
+`myself.` it would be a function outside of the class.
 
 #### `run`
+
 ```rea
 void run() {
-  my.init();
+  myself.init();
   writeln("Multi Bouncing Balls... Press Q to quit.");
-  while (!my.quit) {
-    if (keypressed()) {
-      char c = readkey();
-      if (toupper(c) == 'Q') my.quit = true;
+  while (!myself.quit) {
+    if (quitrequested()) {
+      myself.quit = true;
+      break;
     }
-    my.update();
-    my.draw();
-    graphloop(my.FrameDelay);
+    int keyCode = pollkeyany();
+    while (keyCode != 0) {
+      if (keyCode == 'q' || keyCode == 'Q') {
+        myself.quit = true;
+        break;
+      }
+      keyCode = pollkeyany();
+    }
+    if (myself.quit) break;
+    myself.update();
+    myself.draw();
+    graphloop(myself.FrameDelay);
   }
   closegraph();
   writeln("Demo finished.");
 }
 ```
-Initializes the application, enters the main loop, checks for user input, updates
-and draws the scene each frame, and exits when the `Q` key is pressed.
 
-**Syntax notes:** The `while (!my.quit)` loop uses logical negation. Character literals like `'Q'` are enclosed in single quotes, and the method ends with no explicit `return` because its return type is `void`.
+The main loop. It ends when the window is closed (`quitrequested()`) or `Q` was pressed:
+`pollkeyany()` gives the next key, or 0 if there is none. `graphloop` waits for the given
+number of milliseconds and lets the system deal with the window. `break` leaves the
+innermost loop only, so the loop around it asks `quit` again.
 
-### Program entry point
+### Where it begins
+
 ```rea
 BallsApp app = new BallsApp();
 app.run();
 ```
-Creates the `BallsApp` instance and invokes its `run` method.
 
-**Syntax notes:** Top-level code allocates a class with `new` and invokes methods using `object.method()` syntax.
+What stands outside functions and classes runs when the program starts.
 
 ## Next steps
 
-Experiment by changing constants like `NumBalls` or adding new behavior in the
-update loop. The same workflow can be used for other Rea programs.
-## Tracing and inspecting execution
+Change `NumBalls` or the speeds, or add something of your own to `update()`.
+`examples/sdl/multibouncingballs_3d` is the same idea in a box with three dimensions: the
+built-in function `BouncingBalls3DStepUltraAdvanced` moves the balls there.
 
-When diagnosing control flow, two tools are handy: VM instruction tracing and
-bytecode disassembly.
-
-- Enable a short instruction trace (first N instructions):
-
-  ```sh
-  build/bin/rea --vm-trace-head=64 Examples/rea/sdl/multibouncingballs
-  ```
-
-  The VM prints lines like:
-
-  ```
-  [VM-TRACE] IP=0000 OPC=22 STACK=0
-  [VM-TRACE] IP=0032 OPC=25 STACK=1
-  ```
-
-  Where:
-  - `IP` is the current instruction pointer (byte offset within the chunk)
-  - `OPC` is the numeric opcode (use disassembly to see mnemonics)
-  - `STACK` is the current stack depth
-
-  Tip: you can also drop a `trace on` comment anywhere in your source to enable
-  a short default trace (equivalent to `--vm-trace-head=16`).
-
-- Disassemble the compiled bytecode to human‑readable mnemonics:
-
-  ```sh
-  build/bin/rea --no-cache --dump-bytecode Examples/rea/sdl/multibouncingballs
-  ```
-
-  This prints the bytecode and any procedures discovered. It is useful to
-  confirm that top‑level calls (e.g., to a `main` routine) are being emitted.
-
-- Bypass cached bytecode to ensure you execute the latest compile:
-
-  ```sh
-  build/bin/rea --no-cache Examples/rea/sdl/multibouncingballs
-  ```
-
-  The Rea front end caches compiled chunks under `~/.pscal/bc_cache`. Use `--no-cache`
-  during iteration (it neither reads nor writes the cache) or delete the cache
-  directory to force a fresh compile. `--prune-cache` removes the entries whose
-  source file no longer exists.
+When something doesn't do what you expect, the
+[programmer's guide](rea_programmers_guide.md#3-finding-errors) says how to look at the
+instructions that a program runs.

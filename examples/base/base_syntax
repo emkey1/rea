@@ -27,6 +27,7 @@ int main() {
   writeln("Counting up to FACTOR...");
   for (int i = 0; i < FACTOR; i = i + 1) {
     writeln("Iteration: ", i);
-}
+  }
 
-return 0;
+  return 0;
+}

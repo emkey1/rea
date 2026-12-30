@@ -127,6 +127,7 @@ typedef struct {
     const char *source;
     size_t pos;
     int line;
+    int openCommentLine; // where a comment begins that never ends; 0 if there is none
 } ReaLexer;
 
 void reaInitLexer(ReaLexer *lexer, const char *source);

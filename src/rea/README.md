@@ -1,48 +1,45 @@
-# Rea Front End
+# Rea's front end
 
-This directory hosts the experimental front end for the Rea programming
-language. The parser now emits PSCAL AST nodes directly, mirroring the Pascal
-front end, so the resulting tree can be compiled without an intermediate
-conversion step. The current implementation handles basic expressions, and the
-layout below sketches the path toward a full compiler.
+This directory holds Rea's own part of the compiler. Aether is built on the same files,
+but has a parser of its own.
 
-Numeric literals default to 64-bit integers or doubles, preserving the full
-range and precision of source values.
+| File | What it does |
+| --- | --- |
+| `lexer.c` | Splits the source into tokens, for Rea and Aether. |
+| `parser.c` | Reads Rea's syntax and builds the tree (`AST_*` nodes of `pscal-core`). Refuses what isn't Rea with the line and what was expected. |
+| `semantic.c` | Loads modules, settles what each name means, and checks names, types, classes and calls. Shared with Aether: a check for one language only asks `frontendIsAether()`. |
+| `main.c` | The `rea` command: options, the bytecode cache, compiling, running. The `aether` command is built from the same file with other definitions. |
+| `frontend_hooks.c` | What Aether replaces: parsing, checking, diagnostics. |
+| `state.c` | Clears everything between two programs in one process, as the iOS and Mac apps need it. |
+| `type_stubs.c` | Looks up types by name. |
+| `builtins/thread.c` | The built-in functions `thread_...`: a pool of threads that run built-in functions. |
 
-Logical expressions use the VM's dedicated `TO_BOOL` opcode, so `&&` and `||`
-short-circuit their right-hand sides and always produce canonical boolean
-results (`TRUE` or `FALSE`) without the double `NOT` sequences older builds
-required. This mirrors the behavior of the Pascal and C-like front ends and
-ensures consistent truthiness across the toolchain.
+The compiler that makes bytecode of the tree, the virtual machine and the built-in
+functions are in [`pscal-core`](https://github.com/emkey1/pscal-core).
 
-## Running
+## The way through a program
 
-The `rea` front end supports a few diagnostic options:
+1. `parseRea()` returns the tree of one file. Classes are registered as types on the way.
+2. `reaPerformSemanticAnalysis()` loads the imported modules first, each through the same
+   steps. Then, for one file:
+   - `settleNames()` gives each name its meaning: a local variable, something of the class,
+     something outside or an export of a module. A name that would clash gets a new one,
+     which no program can write (`K@3` for the third `K`, `M.x` for `x` of the module `M`).
+     Names of constants become their values here.
+   - `settleTypes()` checks the types that declarations name.
+   - `collectClasses()` and the functions behind it note fields and methods and check what
+     extends what.
+   - `validateNodeInternal()` checks each call and each member.
+3. With no errors, `compileASTToBytecode()` of `pscal-core` takes over.
 
-```
---dump-ast-json        Dump the parsed AST as JSON and exit.
---dump-bytecode        Dump the compiled bytecode before execution.
---dump-bytecode-only   Dump the compiled bytecode and exit without executing.
---vm-trace-head=N      Print the first N VM instructions executed (e.g. 64).
---no-cache             Compile fresh; neither read nor write cached bytecode.
---prune-cache          Remove cached bytecode whose source file is gone, then exit.
+Error messages go through `reportReaLineError()` and count in
+`pascal_semantic_error_count`. They leave out the numbers behind `@`.
 
-You can also drop a `trace on` comment anywhere in the source to enable a short
-default instruction trace without adding CLI flags. The VM prints lines like
-`[VM-TRACE] IP=0000 OPC=22 STACK=0` where `IP` is the instruction pointer,
-`OPC` is the opcode (numeric; use `--dump-bytecode` to view mnemonics), and
-`STACK` is the current stack depth.
-```
+## Logical operators
 
-## Roadmap
+`&&` and `||` look at their right side only when the left side doesn't decide, and give a
+`bool` through the VM's `TO_BOOL` instruction.
 
-- Build a lexer that produces tokens for the syntax described in
-  `LANGUAGE_SPEC.md`.
-- Implement a recursive-descent parser that constructs an AST.
-- Perform semantic analysis with a class-aware symbol table and type system.
-- Generate PSCAL VM bytecode, including support for object allocation, field
-  access and virtual method dispatch.
-- Wire the resulting compiler into the existing build and testing
-  infrastructure.
-
-See `LANGUAGE_SPEC.md` for the complete language specification.
+What the language does is in
+[`docs/rea_language_reference.md`](../../docs/rea_language_reference.md); options, tests and
+debugging are in [`docs/rea_programmers_guide.md`](../../docs/rea_programmers_guide.md).

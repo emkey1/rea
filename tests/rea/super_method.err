@@ -34,35 +34,27 @@ Offset Line Opcode           Operand  Value / Target (Args)
 0076    | CONSTANT           15 'array[0..1] of INTEGER = (19, 25)'
 0078    | DEFINE_GLOBAL_SLOT Slot:3   'base_vtable' Type:ARRAY Dims:1 [0..1] of INTEGER ('integer')
 0090    | SET_GSLOT           3 'base_vtable'
-0093    3 ALLOC_OBJECT        3 (fields)
+0093    3 ALLOC_OBJECT        1 (fields)
 0095    | DUP
 0096    | GET_FIELD_OFFSET    0 (index)
 0098    | GET_GSLOT_ADDRESS    2 'child_vtable'
 0101    | SET_INDIRECT
 0102    | DUP
-0103    | GET_FIELD_OFFSET    1 (index)
-0105    | PUSH_TYPE_DEFAULT POINTER    17 '__pscal_anon_pointer'
-0109    | SET_INDIRECT
-0110    | DUP
-0111    | GET_FIELD_OFFSET    1 (index)
-0113    | PUSH_TYPE_DEFAULT POINTER    17 '__pscal_anon_pointer'
-0117    | SET_INDIRECT
-0118    | DUP
-0119    | CALL_USER_PROC      18 'child.child' @0040 (1 args)
-0123    | SET_GSLOT           1 'c'
-0126    4 GET_GSLOT           1 'c'
-0129    | DUP
-0130    | GET_FIELD_OFFSET    0 (index)
-0132    | GET_INDIRECT
-0133    | CONST_1
-0134    | SWAP
-0135    | GET_ELEMENT_ADDRESS    1 (dims)
-0137    | GET_INDIRECT
-0138    | PROC_CALL_INDIRECT (args=1)
-0140    0 HALT
+0103    | CALL_USER_PROC      17 'child.child' @0040 (1 args)
+0107    | SET_GSLOT           1 'c'
+0110    4 GET_GSLOT           1 'c'
+0113    | DUP
+0114    | GET_FIELD_OFFSET    0 (index)
+0116    | GET_INDIRECT
+0117    | CONST_1
+0118    | SWAP
+0119    | GET_ELEMENT_ADDRESS    1 (dims)
+0121    | GET_INDIRECT
+0122    | PROC_CALL_INDIRECT (args=1)
+0124    0 HALT
 == End Disassembly: rea/super_method.rea ==
 
-Constants (19):
+Constants (18):
   0000: STR   "myself"
   0001: NIL
   0002: STR   ""
@@ -80,6 +72,5 @@ Constants (19):
   0014: STR   "integer"
   0015: ARRAY array[0..1] of INTEGER = (19, 25)
   0016: STR   "base_vtable"
-  0017: STR   "__pscal_anon_pointer"
-  0018: STR   "child.child"
+  0017: STR   "child.child"
 

@@ -93,13 +93,6 @@ const char *reaFrontendInferDiagnosticCode(const char *kind, const char *detail)
     return NULL;
 }
 
-char *reaFrontendRewriteSource(const char *source, const char *path) {
-    if (g_rea_frontend_hooks.rewriteSource) {
-        return g_rea_frontend_hooks.rewriteSource(source, path);
-    }
-    return NULL;
-}
-
 void reaFrontendSetVerboseCompatibilityDiagnostics(int enable) {
     if (g_rea_frontend_hooks.setVerboseCompatibilityDiagnostics) {
         g_rea_frontend_hooks.setVerboseCompatibilityDiagnostics(enable);
@@ -121,7 +114,8 @@ const char *reaFrontendUnknownIdentifierHint(const char *ident) {
 }
 
 const char *reaFrontendSwapReportPath(const char *path) {
-    return g_rea_frontend_hooks.swapReportPath ? g_rea_frontend_hooks.swapReportPath(path) : NULL;
+    return g_rea_frontend_hooks.swapReportPath ? g_rea_frontend_hooks.swapReportPath(path)
+                                               : reaSwapModulePath(path);
 }
 
 const char *reaFrontendForeignLibraryHint(const char *path) {

@@ -21,6 +21,7 @@
 #include "core/bundle.h"
 #include "core/utils.h"
 #include "core/preproc.h"
+#include "common/cli_help.h"
 #include "core/build_info.h"
 #include "symbol/symbol.h"
 #include <fcntl.h>
@@ -131,52 +132,47 @@ static void exploreTokens(const char *source) {
     pscalExploreTokensEnd();
 }
 
-static const char *const REA_USAGE =
-    "Usage: " PSCAL_FRONTEND_USAGE_NAME " <options> <source> [program_parameters...]\n"
-    "   Options:\n"
-    "     -v, --version          Display version.\n"
-    "     --dump-ast-json        Dump AST to JSON and exit.\n"
-#ifdef PSCAL_FRONTEND_HAS_REWRITE_DUMP
-    "     --dump-rewrite         Dump frontend-rewritten source and exit.\n"
-#endif
-    "     --dump-bytecode        Dump compiled bytecode before execution.\n"
-    "     --dump-bytecode-only   Dump compiled bytecode and exit (no execution).\n"
-    "     --explore=FILE         Write every step of the compile to FILE as JSON (tokens, trees, bytecode;\n"
-    "                            \"-\" for standard output) and exit (no execution).\n"
-    "     --step=FILE            Write the VM's state to FILE as JSON before each instruction it stops at.\n"
-    "     --step-from=FILE       Take how far to go next from FILE: step, line, over, out, run, ...\n"
-    "     --no-run               Compile but skip VM execution.\n"
-    "     --dump-ext-builtins    List extended builtin inventory and exit.\n"
-    "     --no-cache             Compile fresh; neither read nor write cached bytecode.\n"
-    "     --native               Translate the program to C, compile it with the system C compiler\n"
-    "                            (cached in ~/.pscal/native_cache) and run that; the VM if it fails.\n"
-    "     -O0                    Turn off compiler and VM optimizations (debugging, A/B timing); implies --no-cache.\n"
-    "     --prune-cache          Remove cached bytecode whose source file is gone, then exit.\n"
-    "     --verbose              Print compilation/cache status messages.\n"
-#if PSCAL_FRONTEND_KIND == FRONTEND_KIND_AETHER
-    "     --verbose-compat       Print Aether compatibility warnings such as ignored missing imports.\n"
-    "     --check-cost           Time each call of a fn with an @cost budget in ms or s; warn at exit\n"
-    "                            on stderr for each budget a call ran over (implies --no-cache).\n"
-#endif
-    "     --strict               Enable strict parser checks for top-level structure.\n"
-    "     --diagnostics-json     Emit compiler diagnostics as JSON on failure.\n"
-    "     --diagnostics-toon     Emit compiler diagnostics as TOON on failure.\n"
-    "     --vm-trace-head=N      Trace first N instructions in the VM (also enabled by '{trace on}' in source).\n"
-    "     --bundle [-o <out>]    Write the program as one executable (this frontend plus its bytecode)\n"
-    "                            instead of running it; <out> defaults to the source name without extension.\n"
-    "     --build [-o <out>]     As --bundle, and the program translated to C and compiled with the system\n"
-    "                            C compiler goes in too; the executable runs that, with no compiler needed.\n"
-    "     --deny LIST            Refuse builtins of these effect classes: io,net,proc,clock,random,ext,sys,all.\n"
-    "     --max-steps N          Stop the program with an error after N VM steps (each thread counts its own).\n"
-    "     --fx-record FILE       Record the results of effectful builtins to FILE.\n"
-    "     --fx-replay FILE       Replay effectful builtins from a recorded FILE.\n"
+/* Aether is built from this file too, and is the one that installs hooks. (Its FrontendKind is an enumeration's
+ * value, which #if can't compare.) */
+static const char REA_USAGE[] =
+    "Usage: " PSCAL_FRONTEND_USAGE_NAME " [options] program." PSCAL_FRONTEND_USAGE_NAME " [arguments...]\n"
+    "Compile a program in " PSCAL_FRONTEND_DISPLAY_NAME " and run it.\n"
     "\n"
-    "   Thread helpers available to JSON snippets and the REPL:\n"
-    "     thread_spawn_named(target, name, ...)  Launch allow-listed builtin on worker thread.\n"
-    "     thread_pool_submit(target, name, ...) Queue work on the shared pool for asynchronous execution.\n"
-    "     thread_pause/resume/cancel(handle)    Control pooled workers (returns 1 on success).\n"
-    "     thread_get_status(handle, drop)       Inspect success flags (drop non-zero releases the slot).\n"
-    "     thread_stats()                        Array of records summarizing pool usage.\n";
+    "Options:\n"
+    PSCAL_HELP_ABOUT
+    PSCAL_HELP_CACHE
+    PSCAL_HELP_OPTIMIZATIONS
+    PSCAL_HELP_NATIVE
+    "      --no-run              Only compile; the exit status is 0 if it is right.\n"
+    "      --diagnostics-json    Print the compiler's errors as JSON, for programs\n"
+    "                            to read.\n"
+    "      --diagnostics-toon    Print them as TOON, which says the same in fewer\n"
+    "                            characters.\n"
+#ifdef PSCAL_FRONTEND_INSTALL_HOOKS
+    "      --verbose-compat      Print the warnings about compatibility too that are\n"
+    "                            kept back otherwise.\n"
+#else
+    "      --strict              Refuse `return` and `my` outside functions and\n"
+    "                            classes.\n"
+#endif
+    "\n"
+    "Programs to hand out:\n"
+    PSCAL_HELP_BUNDLE
+    "\n"
+    "What the program may do:\n"
+    PSCAL_HELP_EFFECTS
+    "      --max-steps N         Stop the program with an error after N steps of the\n"
+    "                            VM; each thread counts its own.\n"
+#ifdef PSCAL_FRONTEND_INSTALL_HOOKS
+    "      --check-cost          Time the calls of functions with an @cost budget in\n"
+    "                            ms or s, and warn at the end of those that took\n"
+    "                            longer; implies --no-cache.\n"
+#endif
+    PSCAL_HELP_EXT_BUILTINS
+    "\n"
+    "Looking inside:\n"
+    PSCAL_HELP_DUMPS
+    PSCAL_HELP_STEPS;
 
 static const char *const kReaCompilerId = PSCAL_FRONTEND_COMPILER_ID;
 
@@ -978,62 +974,7 @@ static void holdPendingWarnings(ParsedDiagnostic *items, int count, int asToon) 
     }
 }
 
-static bool isUnitListFresh(List* unit_list, time_t cache_mtime) {
-    if (!unit_list) return true;
-#if defined(__APPLE__)
-#define PSCAL_STAT_SEC(st)  ((st).st_mtimespec.tv_sec)
-#else
-#define PSCAL_STAT_SEC(st)  ((st).st_mtim.tv_sec)
-#endif
-    for (int i = 0; i < listSize(unit_list); i++) {
-        char *used_unit_name = (char*)listGet(unit_list, i);
-        if (!used_unit_name) continue;
-
-        char lower_used_unit_name[MAX_SYMBOL_LENGTH];
-        strncpy(lower_used_unit_name, used_unit_name, MAX_SYMBOL_LENGTH - 1);
-        lower_used_unit_name[MAX_SYMBOL_LENGTH - 1] = '\0';
-        for (int k = 0; lower_used_unit_name[k]; k++) {
-            lower_used_unit_name[k] = tolower((unsigned char)lower_used_unit_name[k]);
-        }
-
-        char *unit_file_path = findUnitFile(lower_used_unit_name);
-        if (!unit_file_path) continue;
-
-        struct stat unit_stat;
-        if (stat(unit_file_path, &unit_stat) != 0) {
-            free(unit_file_path);
-            return false;
-        }
-        if (cache_mtime <= PSCAL_STAT_SEC(unit_stat)) {
-            free(unit_file_path);
-            return false;
-        }
-        free(unit_file_path);
-    }
-#undef PSCAL_STAT_SEC
-    return true;
-}
-
-static bool importsAreFresh(AST* node, time_t cache_mtime) {
-    if (!node || astNoRoomFor(node)) return true;
-    if (node->type == AST_USES_CLAUSE && node->unit_list) {
-        if (!isUnitListFresh(node->unit_list, cache_mtime)) return false;
-    }
-    if (node->left && !importsAreFresh(astOwnLeft(node), cache_mtime)) return false;
-    if (node->right && !importsAreFresh(node->right, cache_mtime)) return false;
-    if (node->extra && !importsAreFresh(node->extra, cache_mtime)) return false;
-    for (int i = 0; i < node->child_count; i++) {
-        if (node->children[i] && !importsAreFresh(node->children[i], cache_mtime)) return false;
-    }
-    return true;
-}
-
-/*
- * Rea has its own native module system (module / #import, compiled via
- * compileModuleAST). The legacy Pascal-unit path that borrowed Pascal's
- * unitParser was unreachable here (Rea never populates AST_USES_CLAUSE.unit_list)
- * and has been removed, so Rea no longer depends on the Pascal front end.
- */
+/* The files that the program imports, for the cache's entry. */
 static void collectUsesClauses(AST* node, List* out) {
     if (!node || astNoRoomFor(node)) return;
     if (node->type == AST_IMPORT && node->token && node->token->value) {
@@ -1116,9 +1057,6 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     }
 
     int dump_ast_json = 0;
-#ifdef PSCAL_FRONTEND_HAS_REWRITE_DUMP
-    int dump_rewrite = 0;
-#endif
     int dump_bytecode_flag = 0;
     int dump_bytecode_only_flag = 0;
     int no_run_flag = 0;
@@ -1165,6 +1103,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         reaRegisterFrontendBuiltins();
         gParamCount = argc > 1 ? argc - 1 : 0;
         gParamValues = argc > 1 ? &argv[1] : NULL;
+        gProgramPath = argv[0];
         BytecodeChunk* chunk = newBytecodeChunk();
         int status = EXIT_FAILURE;
         if (pscalBundleLoadChunk(bundle, chunk)) {
@@ -1218,10 +1157,6 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             REA_RETURN(vmExitWithCleanup(EXIT_SUCCESS));
         } else if (strcmp(argv[argi], "--dump-ast-json") == 0) {
             dump_ast_json = 1;
-#ifdef PSCAL_FRONTEND_HAS_REWRITE_DUMP
-        } else if (strcmp(argv[argi], "--dump-rewrite") == 0) {
-            dump_rewrite = 1;
-#endif
         } else if (strcmp(argv[argi], "--dump-bytecode") == 0) {
             dump_bytecode_flag = 1;
         } else if (strcmp(argv[argi], "--dump-bytecode-only") == 0) {
@@ -1253,10 +1188,10 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         } else if (strcmp(argv[argi], "--build") == 0) {
             bundle_flag = 1;
             build_flag = 1;
+#ifdef PSCAL_FRONTEND_INSTALL_HOOKS
         } else if (strcmp(argv[argi], "--verbose-compat") == 0 ||
-                   strcmp(argv[argi], "--verbose-errors") == 0) {
+                   strcmp(argv[argi], "--verbose-errors") == 0) { // its old name
             verbose_compat = 1;
-#if PSCAL_FRONTEND_KIND == FRONTEND_KIND_AETHER
         } else if (strcmp(argv[argi], "--check-cost") == 0) {
             /* D118: the front end instruments @cost functions; the bytecode
              * differs, so never read or write the cache. */
@@ -1279,8 +1214,9 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             }
         } else if (strcmp(argv[argi], "--bundle") == 0) {
             bundle_flag = 1;
-        } else if (strcmp(argv[argi], "-o") == 0 && argi + 1 < argc) {
-            bundle_out = argv[++argi];
+        } else if (strcmp(argv[argi], "-o") == 0) {
+            bundle_out = pscalOptionValue(PSCAL_FRONTEND_USAGE_NAME, argc, argv, &argi);
+            if (!bundle_out) REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
         } else if (pscalFxIsCliFlag(argv[argi])) {
             const char *fx_value = (argi + 1 < argc) ? argv[argi + 1] : NULL;
             if (!pscalFxHandleCliFlag(argv[argi], fx_value)) {
@@ -1294,7 +1230,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             }
             argi++;
         } else {
-            fprintf(stderr, "Unknown option: %s\n%s", argv[argi], REA_USAGE);
+            pscalUnknownOption(PSCAL_FRONTEND_USAGE_NAME, argv[argi]);
             REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
         }
         argi++;
@@ -1337,35 +1273,16 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
     }
 
-    const char *defines[1] = {NULL};
-    int define_count = 0;
-#ifdef SDL
-    defines[define_count++] = "SDL_ENABLED";
-#endif
-    char *preprocessed_source = preprocessConditionals(src, defines, define_count);
+    bool conditionals_wrong = false;
+    char *preprocessed_source = reaPreprocess(src, &conditionals_wrong);
+    if (conditionals_wrong && !frontendIsAether()) { // the parser finds it too, and reports it
+        free(preprocessed_source);
+        preprocessed_source = NULL;
+    }
     const char *effective_src = preprocessed_source ? preprocessed_source : src;
 
-    reaFrontendSetVerboseCompatibilityDiagnostics(
-        frontendGetKind() == FRONTEND_KIND_AETHER ? verbose_compat : 0);
+    reaFrontendSetVerboseCompatibilityDiagnostics(verbose_compat);
 
-#ifdef PSCAL_FRONTEND_HAS_REWRITE_DUMP
-    if (dump_rewrite) {
-        char *rewritten = reaFrontendRewriteSource(effective_src, path);
-        if (!rewritten) {
-            if (preprocessed_source) free(preprocessed_source);
-            free(src);
-            REA_RETURN(vmExitWithCleanup(EXIT_FAILURE));
-        }
-        fputs(rewritten, stdout);
-        if (rewritten[0] != '\0' && rewritten[strlen(rewritten) - 1] != '\n') {
-            fputc('\n', stdout);
-        }
-        free(rewritten);
-        if (preprocessed_source) free(preprocessed_source);
-        free(src);
-        REA_RETURN(vmExitWithCleanup(EXIT_SUCCESS));
-    }
-#endif
     // Note: Bootstrap of entrypoint is disabled; rely on source top-level or
     // future bytecode-level CALL injection.
 
@@ -1456,35 +1373,14 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
     BytecodeChunk* chunk = newBytecodeChunk();
     setBytecodeChunkSourcePath(chunk, path);
     bool used_cache = 0;
-    const char* cache_miss_reason = NULL;  // else pscalCacheLastLoadError()
     /* A bundle takes the pre-link chunk a compile produces; a cached one comes back linked. */
     if (!no_cache && !bundle_out) used_cache = loadBytecodeFromCache(path, kReaCompilerId, argv[0], dep_array, dep_count, chunk);
-    if (used_cache) {
-#if defined(__APPLE__)
-#define PSCAL_STAT_SEC(st) ((st).st_mtimespec.tv_sec)
-#else
-#define PSCAL_STAT_SEC(st) ((st).st_mtim.tv_sec)
-#endif
-        char* cache_path = buildCachePath(path, kReaCompilerId);
-        struct stat cache_stat;
-        if (!cache_path || stat(cache_path, &cache_stat) != 0 ||
-            !importsAreFresh(program, PSCAL_STAT_SEC(cache_stat))) {
-            if (cache_path) free(cache_path);
-            freeBytecodeChunk(chunk);
-            used_cache = false;
-            cache_miss_reason = "an imported file is newer than the cache entry";
-        } else {
-            free(cache_path);
-        }
-#undef PSCAL_STAT_SEC
-    }
-    /* A cache miss re-initialises the chunk (the loader's failure paths and
-     * the stale-import reset above), which drops the source path set before
-     * the lookup: a cold run then compiled a chunk with no path, and its
+    /* A cache miss re-initialises the chunk (the loader's failure paths),
+     * which drops the source path set before the lookup: a cold run then compiled a chunk with no path, and its
      * run-time errors lost their "file:line:" prefix. */
     if (!used_cache) setBytecodeChunkSourcePath(chunk, path);
     if (verbose_flag && !no_cache && !used_cache) {
-        fprintf(stderr, "Cache miss: %s\n", cache_miss_reason ? cache_miss_reason : pscalCacheLastLoadError());
+        fprintf(stderr, "Cache miss: %s\n", pscalCacheLastLoadError());
     }
 
     InterpretResult result = INTERPRET_COMPILE_ERROR;
@@ -1495,7 +1391,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
         for (int i = 0; i < moduleCount && compilation_ok; i++) {
             AST *moduleAST = reaFrontendGetModuleAST(i);
             if (!moduleAST) continue;
-            if (frontendIsAether()) compilerSetConstantScope(reaFrontendGetModulePath(i));
+            compilerSetConstantScope(reaFrontendGetModulePath(i));
             annotateTypes(moduleAST, NULL, moduleAST);
             if (!compileModuleAST(moduleAST, chunk)) {
                 compilation_ok = false;
@@ -1505,7 +1401,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
                             : reaFrontendGetModulePath(i));
             }
         }
-        if (frontendIsAether()) compilerSetConstantScope(NULL);
+        compilerSetConstantScope(NULL);
 
         // Annotate types for the entire program prior to compilation so that
         // qualified method calls can be resolved to their class-mangled routines.
@@ -1583,6 +1479,7 @@ int PSCAL_FRONTEND_MAIN_NAME(int argc, char **argv) {
             gParamCount = argc - argi;
             gParamValues = &argv[argi];
         }
+        gProgramPath = path;   /* paramstr(0) */
 
         if (bundle_written && build_flag) {
             /* --build: the chunk is linked as loading the bundle will link it. */

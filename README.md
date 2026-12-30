@@ -78,7 +78,8 @@ rea --build prog.rea -o prog    # one executable, the C translation inside
 - `--deny LIST` refuses builtins of these effect classes: `io`, `net`,
   `proc`, `clock`, `random`, `ext`, `sys`, `all`; a refused call stops the
   program with one line naming it. `--fx-record FILE` and `--fx-replay FILE`
-  record the results of effectful builtins and replay them.
+  record the results of effectful builtins and replay them. `--max-steps N`
+  stops a program that isn't done after N steps of the VM.
 - `--explore=FILE` writes every step of the compile (tokens, trees, bytecode)
   as JSON and exits; `--step=FILE` and `--step-from=FILE` run the program one
   stop at a time, writing the VM's state as JSON (see pscal-core's
@@ -126,13 +127,11 @@ The `examples/sdl/` programs need a graphics-enabled build.
 In-depth language documentation is in [`docs/`](docs/):
 
 - [`rea_overview.md`](docs/rea_overview.md): a short tour of the language
-- [`rea_tutorial.md`](docs/rea_tutorial.md): a worked introduction
+- [`rea_tutorial.md`](docs/rea_tutorial.md): a graphics program, explained part by part
 - [`rea_programmers_guide.md`](docs/rea_programmers_guide.md): the full guide
 - [`rea_language_reference.md`](docs/rea_language_reference.md): the reference
 
-See [`src/rea/LANGUAGE_SPEC.md`](src/rea/LANGUAGE_SPEC.md) for the language
-specification and [`src/rea/README.md`](src/rea/README.md) for the front-end
-internals.
+[`src/rea/README.md`](src/rea/README.md) describes the front end's source files.
 
 ## License
 

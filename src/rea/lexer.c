@@ -214,11 +214,13 @@ static void skipWhitespace(ReaLexer *lexer) {
                         lexer->pos++;
                     }
                 } else if (peekNext(lexer) == '*') {
+                    lexer->openCommentLine = lexer->line;
                     lexer->pos += 2;
                     while (peek(lexer) != '\0') {
                         if (peek(lexer) == '\n') lexer->line++;
                         if (peek(lexer) == '*' && peekNext(lexer) == '/') {
                             lexer->pos += 2;
+                            lexer->openCommentLine = 0;
                             break;
                         }
                         lexer->pos++;
@@ -323,6 +325,7 @@ void reaInitLexer(ReaLexer *lexer, const char *source) {
     lexer->source = source;
     lexer->pos = 0;
     lexer->line = 1;
+    lexer->openCommentLine = 0;
 }
 
 ReaToken reaNextToken(ReaLexer *lexer) {

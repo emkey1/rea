@@ -6,24 +6,19 @@ Offset Line Opcode           Operand  Value / Target (Args)
 0002    | DEFINE_GLOBAL_SLOT Slot:0   'myself' Type:POINTER ('')
 0008    2 DEFINE_GLOBAL_SLOT Slot:1   'd' Type:POINTER ('Dummy')
 0014    | ALLOC_OBJECT        1 (fields)
-0016    | DUP
-0017    | GET_FIELD_OFFSET    0 (index)
-0019    | PUSH_TYPE_DEFAULT POINTER     5 '__pscal_anon_pointer'
-0023    | SET_INDIRECT
-0024    | SET_GSLOT           1 'd'
-0027    3 CONST_1
-0028    | CONST_1
-0029    | CALL_BUILTIN_PROC   181 'write' (2 args)
-0035    0 HALT
+0016    | SET_GSLOT           1 'd'
+0019    3 CONST_1
+0020    | CONST_1
+0021    | CALL_BUILTIN_PROC   181 'write' (2 args)
+0027    0 HALT
 == End Disassembly: rea/class_instantiation.rea ==
 
-Constants (8):
+Constants (7):
   0000: STR   "myself"
   0001: NIL
   0002: STR   ""
   0003: STR   "d"
   0004: STR   "Dummy"
-  0005: STR   "__pscal_anon_pointer"
-  0006: INT   1
-  0007: STR   "write"
+  0005: INT   1
+  0006: STR   "write"
 

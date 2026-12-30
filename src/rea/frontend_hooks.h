@@ -36,7 +36,6 @@ typedef struct ReaFrontendHooks {
 
     /* Optional behaviours (NULL => no-op / NULL result). */
     const char *(*inferDiagnosticCode)(const char *kind, const char *detail);
-    char *(*rewriteSource)(const char *source, const char *path);
     void (*setVerboseCompatibilityDiagnostics)(int enable);
     int (*getVerboseCompatibilityDiagnostics)(void);
     /* A repair hint for an identifier the engine reports as not in scope
@@ -83,7 +82,6 @@ const char *reaFrontendGetModuleName(int index);
 char *reaFrontendResolveImportPath(const char *path);
 
 const char *reaFrontendInferDiagnosticCode(const char *kind, const char *detail);
-char *reaFrontendRewriteSource(const char *source, const char *path);
 void reaFrontendSetVerboseCompatibilityDiagnostics(int enable);
 int reaFrontendGetVerboseCompatibilityDiagnostics(void);
 const char *reaFrontendUnknownIdentifierHint(const char *ident);
