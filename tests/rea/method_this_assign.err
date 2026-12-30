@@ -4,20 +4,19 @@ Offset Line Opcode           Operand  Value / Target (Args)
 ------ ---- ---------------- -------- --------------------------
 0000    0 CONSTANT            1 'nil'
 0002    | DEFINE_GLOBAL_SLOT Slot:0   'myself' Type:POINTER ('')
-0008    3 JUMP               11 (to 0024)
+0008    3 JUMP                9 (to 0022)
 
---- Function point.setx (at 0013) ---
+--- Procedure point.setx (at 0013) ---
 0013    4 GET_LOCAL           1 (slot)
 0015    | GET_LOCAL           0 (slot)
 0017    | GET_FIELD_OFFSET    1 (index)
 0019    | SWAP
 0020    | SET_INDIRECT
-0021    3 GET_LOCAL           2 (slot)
-0023    | RETURN
-0024    0 CONSTANT            3 'array[0..0] of INTEGER = (13)'
-0026    | DEFINE_GLOBAL_SLOT Slot:1   'point_vtable' Type:ARRAY Dims:1 [0..0] of INTEGER ('integer')
-0038    | SET_GSLOT           1 'point_vtable'
-0041    | HALT
+0021    3 RETURN
+0022    0 CONSTANT            3 'array[0..0] of INTEGER = (13)'
+0024    | DEFINE_GLOBAL_SLOT Slot:1   'point_vtable' Type:ARRAY Dims:1 [0..0] of INTEGER ('integer')
+0036    | SET_GSLOT           1 'point_vtable'
+0039    | HALT
 == End Disassembly: rea/method_this_assign.rea ==
 
 Constants (7):

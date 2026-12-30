@@ -637,48 +637,6 @@ rea_const_type_rejects_test() {
     return 1
 }
 
-# There are no exceptions yet: `throw` used to end its function and skip its catch,
-# so every program with one is refused, wherever it stands. A try without a throw runs.
-rea_throw_rejects_test() {
-    local src_dir
-    src_dir=$(mktemp -d)
-    local issues=()
-    mkdir "$src_dir/bad"
-    printf '%s\n' 'try { throw 5; } catch (int e) { writeln("caught ", e); }' > "$src_dir/bad/Top.rea"
-    printf '%s\n' 'int main() { throw 5; return 0; }' > "$src_dir/bad/Main.rea"
-    printf '%s\n' 'void f(int x) { if (x > 0) { throw 7; } }' \
-        'int main() { try { f(1); writeln("went on"); } catch (int e) { writeln("caught ", e); } return 0; }' > "$src_dir/bad/Called.rea"
-    printf '%s\n' 'class K { void f() { throw "text"; } }' 'K k = new K();' 'k.f();' > "$src_dir/bad/Method.rea"
-    printf '%s\n' 'module Thrower { export void f() { throw 1; } }' > "$src_dir/Thrower.rea"
-    printf '%s\n' '#import "../Thrower.rea";' 'int main() { Thrower.f(); return 0; }' > "$src_dir/bad/Imported.rea"
-
-    local program out status
-    for program in "$src_dir"/bad/*.rea; do
-        set +e
-        out=$(cd "$src_dir/bad" && "$REA_BIN" --no-cache "$(basename "$program")" 2>&1)
-        status=$?
-        set -e
-        if [ $status -eq 0 ] || [[ "$out" != *"'throw' is not supported"* ]]; then
-            issues+=("$(basename "$program"): expected a refusal, got status $status and: $out")
-        fi
-    done
-
-    printf '%s\n' 'try { writeln("body"); } catch (int e) { writeln("caught ", e); }' 'writeln("after");' > "$src_dir/Plain.rea"
-    out=$("$REA_BIN" --no-cache "$src_dir/Plain.rea" 2>&1 | tr '\n' ' ') || true
-    if [ "$out" != "body after " ]; then
-        issues+=("Plain.rea: expected body and after, got: $out")
-    fi
-
-    rm -rf "$src_dir"
-
-    if [ ${#issues[@]} -eq 0 ]; then
-        return 0
-    fi
-
-    printf '%s\n' "${issues[@]}"
-    return 1
-}
-
 # A class/record type exported from a `module { }` block must stay resolvable
 # -- for var-decl typing and for field access (p.x) -- while later units
 # (including the importing program) are analyzed. Regression for a bug where
@@ -1317,12 +1275,6 @@ if details=$(rea_const_type_rejects_test); then
     harness_report PASS "rea_const_type_rejects" "an integer constant takes no real value"
 else
     harness_report FAIL "rea_const_type_rejects" "an integer constant takes no real value" "$details"
-fi
-
-if details=$(rea_throw_rejects_test); then
-    harness_report PASS "rea_throw_rejects" "throw is a compile error wherever it stands"
-else
-    harness_report FAIL "rea_throw_rejects" "throw is a compile error wherever it stands" "$details"
 fi
 
 if details=$(rea_cache_reuse_test); then

@@ -280,8 +280,9 @@ To look closer:
   the Code Explorer of PSCAL's apps.
 - `-O0` tells whether an optimization is the cause, `--no-cache` whether old bytecode is.
 
-Some mistakes show only when the statement runs, above all a value of the wrong type.
-Let a program run through all its parts before you rely on it.
+A value of the wrong type is found before the program runs. A place outside an array, a
+`nil` that is used and a division by zero show only when the statement runs, so let a
+program run through all its parts before you rely on it.
 
 ## 4. Running programs you don't trust
 

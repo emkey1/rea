@@ -98,7 +98,7 @@ These words cannot be names:
 | Operators | `div` `mod` `mul` `xor` |
 | Threads | `spawn` `join` |
 
-`match` and the names of the [types](#types) are not reserved, but a program is easier
+`match`, `static`, `enum` and the names of the [types](#types) are not reserved, but a program is easier
 to read when it uses them for nothing else.
 
 ### Numbers
@@ -149,10 +149,31 @@ writeln(c + 1);
 
 An array has no type name of its own, so it cannot have an alias.
 
+`enum` names whole numbers. They count from 0, or go on from the number given, and are
+used by the bare name or with that of the enumeration, which is another name for `int`:
+
+```rea
+enum Color { RED, GREEN = 5, BLUE }
+Color c = BLUE;
+writeln(c, Color.RED, GREEN + 1 == BLUE);
+switch (c) {
+  case RED: writeln("red");
+  case BLUE: writeln("blue");
+}
+```
+
+```text
+6 0 true
+blue
+```
+
+The names are constants, so an array's size can be one of them. `enum { A, B }` needs no
+name, an `enum` may stand in a function, and a module can `export` one.
+
 ## Variables and constants
 
 A variable is declared with its type. It begins with the value after `=`, or with
-that of its type. Several of one type may stand in one declaration.
+the one its type begins as. Several of one type may stand in one declaration.
 
 ```rea
 int a = 3, b, c = a + 1;
@@ -198,7 +219,7 @@ to right, except for the unary ones, `?:` and the assignments.
 | Operators | |
 | :--- | :--- |
 | `a[i]` `f(x)` `p.x` `x++` `x--` | element, call, member, add or subtract 1 afterwards |
-| `-x` `!x` `++x` `--x` | negative, not, add or subtract 1 first |
+| `-x` `!x` `~x` `++x` `--x` | negative, not, all bits turned over, add or subtract 1 first |
 | `*` `/` `//` `div` `%` `mod` | |
 | `+` `-` | |
 | `<<` `>>` | shift bits |
@@ -210,7 +231,7 @@ to right, except for the unary ones, `?:` and the assignments.
 | `&&` | logical and; the right side is evaluated only if the left one is true |
 | `\|\|` | logical or; the right side is evaluated only if the left one is false |
 | `c ? a : b` | `a` if `c` is true, otherwise `b` |
-| `=` `+=` `-=` `*=` `/=` `%=` | assignments, whose value is what was assigned |
+| `=` `+=` `-=` `*=` `/=` `%=` `<<=` `>>=` `&=` `\|=` `^=` | assignments, whose value is what was assigned |
 
 - `/` always gives a real. `//` and `div` divide integers and drop the fraction, so
   `-7 // 2` is `-3`. `%` and `mod` give the rest, with the sign of the left side.
@@ -244,14 +265,14 @@ What an assignment, a parameter or a result does with a value of another type:
 
 | To | From |
 | :--- | :--- |
-| an integer | another integer; `bool` (0 or 1); `char` (its code); a real, whose fraction is dropped. In a declaration a real is refused: write `int n = trunc(x);` |
+| an integer | another integer; `bool` (0 or 1); `char` (its code); a real, whose fraction is dropped |
 | a real | an integer, a `char`, a `bool` |
 | `str` | a `char` |
 | `char` | a string of one character, a number |
 | `bool` | a number: everything but 0 is true |
 
-Anything else is a mistake. Rea finds most of them only when the statement runs, as
-with `int n = "3";`, and lets some pass: don't count on either. A number that an
+Anything else, as `int n = "3";`, is a mistake that Rea reports before the program
+runs, also in a condition, an operator, an array's index or a call. A number that an
 integer type has no room for is cut to its lowest bits.
 
 `int(x)`, `byte(x)`, `float(x)`, `double(x)`, `char(x)` and `bool(x)` convert where
@@ -403,6 +424,32 @@ empty, and holds one expression; the first one may declare variables. `break`
 leaves a loop, `continue` goes on with its next round. `{ ... }` makes a block of
 several statements.
 
+`for (T x : list) ...` goes through an array or the characters of a string. Without
+`T` it uses a variable `x` that is there already, and `int row[]` takes the rows of an array
+of arrays:
+
+```rea
+int grid[2][2] = [[1, 2], [3, 4]];
+int sum = 0;
+for (int row[] : grid) {
+  for (int n : row) sum += n;
+}
+writeln(sum);
+for (char c : "abc") write(c + "-");
+writeln();
+for (str word : ["one", "two"]) writeln(word);
+```
+
+```text
+10
+a-b-c-
+one
+two
+```
+
+What it goes through is worked out once and copied, so the loop doesn't notice changes to
+it, and a change to `x` doesn't reach it.
+
 ### switch
 
 ```rea
@@ -471,9 +518,54 @@ nothing fits, nothing happens.
 
 ### try
 
-`try { ... } catch (str e) { ... }` is accepted, but nothing in Rea throws: the
-part after `catch` never runs, and `throw` is an error. Let a function return a
-value that says what went wrong, and test it.
+`throw` ends what is running, function after function, up to a `try` with a `catch` for
+the type of what was thrown:
+
+```rea
+class Refused {
+  str why;
+  Refused(str w) { my.why = w; }
+}
+
+int parse(str s) {
+  if (length(s) == 0) throw "nothing there";
+  if (s[1] == '-') throw new Refused("negative");
+  if (length(s) > 3) throw 413;
+  return atoi(s);
+}
+
+for (str s : ["12", "", "-3", "1234"]) {
+  try {
+    writeln(parse(s));
+  } catch (str e) {
+    writeln("text: ", e);
+  } catch (Refused r) {
+    writeln("refused: ", r.why);
+  } catch (int code) {
+    writeln("code: ", code);
+  }
+}
+throw "the end";
+```
+
+```text
+12
+text: nothing there
+refused: negative
+code: 413
+program.rea:24: Unhandled exception: the end
+[exit status 1]
+```
+
+- An integer, a real, a `str`, a `char`, a `bool` and an object can be thrown; arrays,
+  files and `nil` cannot. All integer types count as one, and so do all reals.
+- An object is caught as the class it has at the `throw` and as the classes above that.
+- What no `catch` fits goes on to the next `try` around it. If there is none it ends the
+  program with a message and exit status 1, in a thread only that thread.
+- To pass on what was caught, throw it again: `throw r;`. There is no `finally`, and no
+  `catch` for everything.
+- What the VM stops a program for, such as a place outside an array or a division by
+  zero, is no exception and cannot be caught.
 
 ## Functions
 
@@ -501,7 +593,8 @@ sum: 6
 - A parameter with `= value` may be left out in a call, from the right. The value is
   worked out anew for each such call. It may use what stands outside the function,
   not its other parameters or `my`.
-- A function that ends without `return value;` gives `nil`.
+- A function with a result needs a `return value;`; one without any is refused. If it
+  comes to its end some other way, it gives `nil`.
 - Each function has one definition: there is no overloading. A program's own
   function of the name of a built-in one takes its place.
 - A function and a method may have the same name: `area()` is the function,
@@ -586,7 +679,38 @@ Inside a method `my` (or `myself`) is the object itself: its fields and methods 
 
 A constant belongs to the class. Its own methods and those of its subclasses call
 it by its name alone, everybody else `Account.LIMIT` or `a.LIMIT`. A class has no
-array constants: declare those outside it.
+array constants: declare those outside it, or make the array `static`.
+
+What is `static` belongs to the class too, but can change. A static function has no
+object, so no `my`:
+
+```rea
+class Ticket {
+  static int count = 0;
+  static const int LAST = 99;
+  int number;
+
+  Ticket() {
+    count++;
+    my.number = count;
+  }
+
+  static int left() {
+    return LAST - count;
+  }
+}
+
+Ticket a = new Ticket();
+Ticket b = new Ticket();
+writeln(b.number, Ticket.count, Ticket.left());
+```
+
+```text
+2 2 97
+```
+
+The methods of the class and of its subclasses use the bare name, everybody else that of
+the class: `Ticket.count`, not `a.count`. A static variable may be an array.
 
 Everything in a class can be used from everywhere: there are no private members.
 
@@ -737,8 +861,8 @@ writeln(area(c), count);
 ```
 
 - An exported function, variable or constant is `Shapes.area` or, as long as no
-  other name is in the way, just `area`. A class or a type alias is named without
-  the module.
+  other name is in the way, just `area`. A class, an `enum` or a type alias is named
+  without the module.
 - After `#import "shapes.rea" as S;` the program writes `S.area`, and `area` alone
   doesn't mean it any more. Classes and type aliases keep their bare names: `Circle`.
   `import` without the `#` is the same as with it.
@@ -984,9 +1108,6 @@ program.rea:3: Index 3 out of bounds [0..2] in dimension 1.
 [exit status 1]
 ```
 
-Some mistakes are found only when the statement runs, above all a value of the wrong
-type: `int n = "three";`.
-
 `trace on` in a comment, as in `// trace on`, prints the VM's first instructions while
 the program runs.
 
@@ -1004,10 +1125,9 @@ A program that goes beyond one of these gets an error that says so.
 
 ## What Rea does not have
 
-- Exceptions: `try` and `catch` are there, `throw` isn't.
-- Static or private members, interfaces, abstract classes, enumerations, records
-  without a class.
+- `finally`, and a `catch` for the VM's own errors.
+- Private members, interfaces, abstract classes, records without a class.
 - Overloading, functions as values, closures, type parameters for classes, named or
   variable arguments.
 - Pointers and reference parameters: use an object.
-- The operators `~`, `&=`, `|=`, `^=`, `<<=`, `>>=` and `//=`.
+- The operator `//=`: `//` begins a comment there.

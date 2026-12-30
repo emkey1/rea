@@ -124,13 +124,12 @@ class A int x;
 class A { f() { } } writeln("x");
     [1] L1: expected a type before the name of the method 'f' ('void' if it returns nothing), found '('.
 class A { ~A() { } } writeln("x");
-    [1] L1: the character '~' has no meaning in Rea.
+    [1] L1: expected a field or a method of the class, found '~'.
 class A { static int x; } writeln("x");
-    [1] L1: expected a name after the type 'static', found 'int'.
+    x
 struct A { int x; };
     [1] L1: expected ',' or ';' after the declaration of 'A', found '{'.
 enum A { X, Y };
-    [1] L1: expected ',' or ';' after the declaration of 'A', found '{'.
 int[] a; writeln("x");
     [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
 int a[2] = [1, 2, 3]; writeln(a[1]);
@@ -231,8 +230,7 @@ continue;
     [1] L1: Compiler error: 'continue' statement outside of a loop.
     Compilation failed with errors.
 int f() { break; } f();
-    [1] L1: Compiler error: 'break' statement outside of a loop.
-    Compilation failed with errors.
+    [1] L1: 'f' has a result, and no 'return' gives it one.
 if (true) { break; }
     [1] L1: Compiler error: 'break' statement outside of a loop.
     Compilation failed with errors.
@@ -255,7 +253,7 @@ int main() { writeln(1);
 int main() { return 0; } }
     [1] L1: this '}' ends nothing: every '{' before it has its own.
 throw 3;
-    [1] L1: 'throw' is not supported: it would not reach its 'catch'. Return an error value instead.
+    [1] t.rea:1: Unhandled exception: 3
 try { writeln("a"); } writeln("b");
     [1] L1: expected 'catch' after the block of 'try', found 'writeln'.
 try writeln("a"); catch (int e) { }
@@ -412,7 +410,9 @@ writeln([1, 2, 3][1]);
 int[] f() { return [1, 2]; } writeln(f()[1]);
     [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
 int a[3] = [1, 2, 3]; for (int x : a) writeln(x);
-    [1] L1: expected ',' or ';' after the declaration of 'x', found ':'.
+    1
+    2
+    3
 int x = 4; int a[2] = [x, x + 1, 7]; writeln(a[0], a[1], length(a));
     [1] L1: 'a' has room for 2 values, and there are 3.
 int main() { int x = 4; int a[2] = [x, x + 1, 7]; writeln(a[0], a[1], length(a)); return 0; }
@@ -582,7 +582,7 @@ writeln;
 class A { int x; } A a = A(); writeln(a.x);
     [1] t.rea:1: 'A' is not a function.
 class A { int x; } writeln(A.x);
-    [1] t.rea:1: 'A' is a class and not an object: 'x' is no constant that it has.
+    [1] t.rea:1: 'A' is a class and not an object: 'x' is no constant and no static member that it has.
 class A { int x; int g() { return 5; } } writeln(A.g());
     [1] t.rea:1: 'A' is a class and not an object.
 for (i = 0; i < 2; i++) writeln(i);
@@ -610,11 +610,11 @@ class A { int x = 5; } class B extends A { int f() { return super.x(); } } B b =
 
 # What stops while it runs.
 int x = "a"; writeln(x);
-    [1] Runtime error: Type mismatch. Cannot assign STRING to INT64 for symbol 'x'.
+    [1] t.rea:1: 'x' is int, and this value is a string.
 str s = 1; writeln(s);
-    [1] Runtime error: Type mismatch. Cannot assign INTEGER to UNICODESTRING for symbol 's'.
+    [1] t.rea:1: 's' is str, and this value is a whole number.
 if ("a") writeln("a");
-    [1] t.rea:1: VM Error: IF condition must be a Boolean or numeric value.
+    [1] t.rea:1: a condition is a bool, a number or an object, and this value is a string.
 int x = 5; writeln(x[0]);
     [1] t.rea:1: VM Error: Pointer does not point to an array for element access.
 class A { int x; } A a; writeln(a.x);
@@ -646,9 +646,9 @@ class A { int x; } A a = new A(); a.x[0] = 1; writeln("x");
 int f() { return 3; } writeln(f()[0]);
     [1] t.rea:1: Cannot index this value: it is not an array.
 match 3 { case "a" -> writeln("a"); default -> writeln("d"); }
-    [1] t.rea:1: Runtime Error: Operands not comparable for operator '='. Left operand: INT64, Right operand: STRING.
+    [1] t.rea:1: a whole number cannot be compared with a string.
 int a[2] = 5; writeln(a[1]);
-    [1] Runtime error: Type mismatch. Cannot assign INTEGER to ARRAY for symbol 'a'.
+    [1] t.rea:1: 'a' is an array of int, and this value is a whole number.
 int a[2][3] = [1, 2, 3, 4, 5, 6]; writeln(a[1][2], a[0][2]); a[1][0] = 9; writeln(a[1][0], a[0][3]);
     [1] t.rea:1: Index 3 out of bounds [0..2] in dimension 2.
     6 3
@@ -662,10 +662,11 @@ class C { void speak() { writeln("hi"); } } C c = new C(); c speak();
 int f(); int f() { return 4; } writeln(f());
     4
 void f() { return 1; } f();
+    [1] L1: this function returns nothing, so 'return' takes no value here.
 int f() { } writeln(f());
-    nil
+    [1] L1: 'f' has a result, and no 'return' gives it one.
 int f() { return "a"; } writeln(f());
-    a
+    [1] t.rea:1: 'f' returns int, and this value is a string.
 bool b = 1; writeln(b);
     true
 if (1) writeln("one");
@@ -1478,7 +1479,7 @@ class Aa { int x; } const Aa N = nil; Aa a = new Aa(); writeln(a == N, N == nil)
 class Aa { int x; const Aa NONE = nil; Aa next = nil; bool last() { return my.next == NONE; } } Aa a = new Aa(); writeln(a.last(), a.next == Aa.NONE);
     true true
 const int F = 1 << 4; const int G = F | 1; const int H = G & ~1; writeln(F, G);
-    [1] L1: the character '~' has no meaning in Rea.
+    16 17
 const int F = 1 << 4; const int G = F | 3; const int H = G & 6; const int I = G ^ 1; const int J = -16 >> 2; const int L = 1 << 64; const int M = 1 << 63; const int N = -1 >> 70; writeln(F, G, H, I, J, L, M, N);
     16 19 2 18 -4 0 -9223372036854775808 -1
 int one = 1; int f = one << 4; int g = f | 3; writeln(f, g, g & 6, g ^ 1, -16 >> 2, one << 64, one << 63, -1 >> 70);
@@ -1718,7 +1719,7 @@ int a[2]; a[0] = 'a'; writeln(a[0]);
 int a[2]; a[0] = true; writeln(a[0]);
     1
 str a[2]; a[0] = 5; writeln(a[0]);
-    [1] t.rea:1: Type mismatch: Cannot assign this type to a dynamic string.
+    [1] t.rea:1: 'a' holds str, and this value is a whole number.
 str a[2]; a[0] = 'c'; writeln(a[0], length(a[0]));
     c 1
 float a[2]; a[0] = 5; writeln(a[0]);
@@ -1750,25 +1751,25 @@ int8 a[2] = [300, 1]; writeln(a[0], a[1]);
 class Aa { int x = 4; } Aa a[2] = [new Aa(), 3]; writeln(a[0].x);
     [1] t.rea:1: 'a' holds Aa, and value 2 here is int.
 class Aa { int x = 4; } Aa a = 3; writeln(1);
-    [1] Runtime error: Type mismatch. Cannot assign INTEGER to POINTER for symbol 'a'.
+    [1] t.rea:1: 'a' is Aa, and this value is a whole number.
 str s = nil; writeln(s);
-    [1] Runtime error: Type mismatch. Cannot assign NIL to UNICODESTRING for symbol 's'.
+    [1] t.rea:1: 's' is str, and this value is nil.
 str s = 5; writeln(s);
-    [1] Runtime error: Type mismatch. Cannot assign INTEGER to UNICODESTRING for symbol 's'.
+    [1] t.rea:1: 's' is str, and this value is a whole number.
 char c = 65; writeln(c); char d = "a"; writeln(d);
     A
     a
 char c = "ab"; writeln(c);
     [1] Runtime error: Type mismatch. Cannot assign STRING to CHAR for symbol 'c'.
 bool b = "x"; writeln(b);
-    [1] Runtime error: Type mismatch. Cannot assign STRING to BOOLEAN for symbol 'b'.
+    [1] t.rea:1: 'b' is bool, and this value is a string.
 int k = 'a'; writeln(k); int j = true; writeln(j);
     97
     1
 int k = nil; writeln(k);
-    [1] Runtime error: Type mismatch. Cannot assign NIL to INT64 for symbol 'k'.
+    [1] t.rea:1: 'k' is int, and this value is nil.
 int k = 2.5; writeln(k);
-    [1] Runtime error: Type mismatch. Cannot assign REAL to INT64 for symbol 'k'.
+    2
 int8 k = 300; writeln(k);
     Runtime warning: Assignment to INT8 variable 'k' out of range. Value 300 will be truncated.
     44
@@ -1783,7 +1784,7 @@ float f = 'a'; writeln(f);
 float f = true; writeln(f);
     1.000000
 float f = "x"; writeln(f);
-    [1] Runtime error: Type mismatch. Cannot assign STRING to REAL for symbol 'f'.
+    [1] t.rea:1: 'f' is float, and this value is a string.
 str s = 'a'; writeln(s, length(s));
     a 1
 class Aa { int x = 'a'; float f = 3; str s = 'c'; char c = "d"; bool b = 1; } Aa a = new Aa(); writeln(a.x, a.f, a.s, a.c, a.b);
@@ -1795,16 +1796,13 @@ class Aa { str x = 5; } Aa a = new Aa(); writeln(a.x);
 class Aa { int8 x = 300; } Aa a = new Aa(); writeln(a.x);
     44
 void f(int a) { writeln(a); } f("x");
-    [1] L1: Compiler Error: argument 1 to 'f' expects type INT64 but got STRING.
-    Compilation failed with errors.
+    [1] t.rea:1: 'f' takes int for 'a', and this value is a string.
 void f(str a) { writeln(a); } f(5);
-    [1] L1: Compiler Error: argument 1 to 'f' expects type UNICODESTRING but got INT64.
-    Compilation failed with errors.
+    [1] t.rea:1: 'f' takes str for 'a', and this value is a whole number.
 void f(float a) { writeln(a); } f(5);
     5.000000
 void f(int a = "x") { writeln(a); } f();
-    [1] L1: Compiler Error: argument 1 to 'f' expects type INT64 but got STRING.
-    Compilation failed with errors.
+    [1] t.rea:1: 'a' is int, and this value is a string.
 float f() { return 5; } writeln(f());
     5.000000
 const int T[2] = ["a", 1]; writeln(T[0]);
@@ -1820,7 +1818,7 @@ const bool T[2] = [1, 0]; writeln(T[0], T[1]);
 const int8 T[2] = [300, 0]; writeln(T[0], T[1]);
     44 0
 int k = 5; void f() { int k = "a"; writeln(k); } f();
-    [1] t.rea:1: Type mismatch: Cannot assign STRING to integer.
+    [1] t.rea:1: 'k' is int, and this value is a string.
 void f() { int a[2] = ["x", 1]; writeln(a[0]); } f();
     [1] t.rea:1: 'a' holds int, and value 1 here is str.
 void f() { const int T[2] = ["x", 1]; writeln(T[0]); } f();
@@ -1860,7 +1858,7 @@ class Aa { const int K = 4; int x = 3; } Aa a = new Aa(); a.K++; writeln(a.K);
 class Aa { const int K = 4; } Aa.K = 3;
     [1] t.rea:1: cannot assign to constant 'K'.
 class Aa { const int K = 4; int x; } writeln(Aa.x);
-    [1] t.rea:1: 'Aa' is a class and not an object: 'x' is no constant that it has.
+    [1] t.rea:1: 'Aa' is a class and not an object: 'x' is no constant and no static member that it has.
 class Aa { const int K = 4; int f() { return 1; } } writeln(Aa.f());
     [1] t.rea:1: 'Aa' is a class and not an object.
 class Aa { const int K = 4; int f() { return 1; } } int x = Aa;
@@ -2287,7 +2285,7 @@ writeln("a" + "b", "a" + 1, 1 + "a", 'a' + 'b');
 writeln("a" < "b", "a" == "a", "a" != "b");
     true true true
 writeln(~5, !true, !0, -(-3));
-    [1] L1: the character '~' has no meaning in Rea.
+    -6 false true 3
 writeln(5 xor 3, 5 and 3, 5 or 3, not 5);
     [1] L1: expected ',' or ')' after an argument, found 'and'.
 writeln(true and false, true or false, not true);
@@ -2307,7 +2305,7 @@ writeln(1 // 0);
 writeln(1.0 / 0.0);
     [1] t.rea:1: Runtime Error: Division by zero.
 int x = 1; x <<= 3; writeln(x); x >>= 1; writeln(x); x |= 3; x &= 6; x ^= 1; writeln(x); x //= 2; writeln(x);
-    [1] L1: expected a value after '<<', found '='.
+    [1] L1: expected ';' after the statement, found the end of the file.
 writeln(1 & 1 == 1, 1 | 0 == 0);
     1 1
 writeln(2 * 3 % 4, 10 - 2 - 3, 2 << 1 + 1);
@@ -2320,7 +2318,7 @@ bool b = 3 > 2; writeln(b); if (b) writeln("yes");
     true
     yes
 if ("a") writeln("yes"); else writeln("no");
-    [1] t.rea:1: VM Error: IF condition must be a Boolean or numeric value.
+    [1] t.rea:1: a condition is a bool, a number or an object, and this value is a string.
 if (nil) writeln("yes"); else writeln("no");
     no
 if (1.5) writeln("yes"); else writeln("no");
@@ -2395,7 +2393,6 @@ int f() { if (false) return 1; } writeln(f());
 class P { int v = 5; const int K = 3; } P p = new P(); writeln(p.v, p.K, P.K);
     5 3 3
 class P { static int n; }
-    [1] L1: expected a name after the type 'static', found 'int'.
 class P { private int n; }
     [1] L1: expected a name after the type 'private', found 'int'.
 class P { int v; P(int a) { my.v = a; } } P p = new P(4); writeln(p.v);
@@ -2436,7 +2433,6 @@ interface I { }
 abstract class A { }
     [1] L1: expected ';' after the statement, found 'class'.
 enum E { A, B }
-    [1] L1: expected ',' or ';' after the declaration of 'E', found '{'.
 struct S { int x; }
     [1] L1: expected ',' or ';' after the declaration of 'S', found '{'.
 type alias Text = str; Text t = "x"; writeln(t);
@@ -2466,15 +2462,15 @@ auto x = 3; writeln(x);
 let x = 3; writeln(x);
     [1] t.rea:1: type 'let' is not in scope.
 int x = nil; writeln(x);
-    [1] Runtime error: Type mismatch. Cannot assign NIL to INT64 for symbol 'x'.
+    [1] t.rea:1: 'x' is int, and this value is nil.
 int x = 3.7; writeln(x);
-    [1] Runtime error: Type mismatch. Cannot assign REAL to INT64 for symbol 'x'.
+    3
 int x = 3.0; writeln(x);
-    [1] Runtime error: Type mismatch. Cannot assign REAL to INT64 for symbol 'x'.
+    3
 float f = 3; writeln(f);
     3.000000
 str s = 3; writeln(s);
-    [1] Runtime error: Type mismatch. Cannot assign INTEGER to UNICODESTRING for symbol 's'.
+    [1] t.rea:1: 's' is str, and this value is a whole number.
 str s = 'c'; writeln(s, length(s));
     c 1
 char c = "x"; writeln(c);
@@ -3616,3 +3612,478 @@ class Item { int id; int list[3]; int grid[2][2]; str name; } class Box { int ce
     0 5 1 3
     4 3 85 5
     5 4
+
+# Exceptions.
+void f(int n) { if (n > 2) throw "too big"; writeln("ok ", n); } int main() { try { f(1); f(3); f(2); } catch (str e) { writeln("caught ", e); } writeln("end"); return 0; }
+    ok 1
+    caught too big
+    end
+void t(int k) { switch (k) { case 0: throw 5; case 1: throw 2.5; case 2: throw 'c'; case 3: throw true; case 4: throw "s"; case 5: byte b = 7; throw b; } } int main() { for (int i = 0; i < 6; i++) { try { t(i); } catch (int e) { writeln("int ", e); } catch (float e) { writeln("real ", e); } catch (char e) { writeln("char ", e); } catch (bool e) { writeln("bool ", e); } catch (str e) { writeln("str ", e); } } return 0; }
+    int 5
+    real 2.500000
+    char c
+    bool true
+    str s
+    int 7
+class Problem { str text; Problem(str t) { my.text = t; } str say() { return "P:" + my.text; } } class Late extends Problem { int by; Late(int b) { super("late"); my.by = b; } str say() { return "L:" + my.text + inttostr(my.by); } } class Other { int x; } void f(int k) { if (k == 0) throw new Problem("p"); if (k == 1) throw new Late(3); if (k == 2) throw new Other { x: 9 }; } int main() { for (int i = 0; i < 3; i++) { try { try { f(i); } catch (Late e) { writeln("late ", e.by); throw e; } } catch (Problem e) { writeln("problem ", e.say()); } catch (Other o) { writeln("other ", o.x); } } return 0; }
+    problem P:p
+    late 3
+    problem L:late3
+    other 9
+void f() { throw "disk full"; } int main() { writeln("a"); f(); writeln("b"); return 0; }
+    [1] t.rea:1: Unhandled exception: disk full
+    a
+class E { int x; }\nint main() { try {\n throw new E(); } catch (str e) { writeln(e); } writeln("b"); return 0; }
+    [1] t.rea:2: Unhandled exception: an object of class 'E' (thrown at t.rea:3)
+int f(int n) { for (int i = 0; i < 5; i++) { try { if (i == n) return i * 10; if (i == 3) break; if (i == 1) continue; if (i == 2) throw i; writeln("r", i); } catch (int e) { writeln("c", e); } } return -1; } int g() { throw 77; } int main() { writeln(f(0), f(4)); try { writeln(f(1)); g(); } catch (int e) { writeln("main ", e); } return 0; }
+    r 0
+    c 2
+    0 -1
+    r 0
+    10
+    main 77
+int g() { throw 1; }  int f() { try { return g(); } catch (int e) { return 100 + e; } } int main() { writeln(f(), f()); try { g(); } catch (int e) { writeln(e); } return 0; }
+    101 101
+    1
+class B { int v; void bad() { my.v = 1; throw "b"; } } class A { int v; B b; A() { my.v = 42; my.b = new B(); } void run() { try { my.b.bad(); } catch (str e) { writeln(e, my.v, my.b.v); } } } int main() { A a = new A(); a.run(); writeln(a.v); return 0; }
+    b 42 1
+    42
+class A { int v; A(int n) { if (n < 0) throw "neg"; my.v = n; } } int main() { A a = new A(1); try { a = new A(-1); } catch (str e) { writeln(e, a.v); } return 0; }
+    neg 1
+int done = 0; void w(int n) { for (int i = 0; i < 2000; i++) { try { if (i % 3 == 0) throw n; if (i % 3 == 1) throw "x"; } catch (int e) { if (e != n) writeln("BAD"); } catch (str s) { if (s != "x") writeln("BAD"); } } } void u() { throw "in thread"; } int main() { int t[4]; for (int i = 0; i < 4; i++) t[i] = spawn w(i); for (int i = 0; i < 4; i++) join t[i]; int q = spawn u(); writeln(waitforthread(q)); writeln("end"); return 0; }
+    [1] t.rea:1: Unhandled exception: in thread
+    1
+    end
+try { throw 3; } catch (int e) { writeln("top ", e); } int x = 5; try { x = 1; throw "q"; } catch (str e) { x++; } writeln(x);
+    top 3
+    2
+int main() { try { throw nil; } catch (int e) { } return 0; }
+    [1] t.rea:1: 'nil' cannot be thrown: throw a number, a string or an object.
+int main() { int a[2]; try { throw a; } catch (int e) { } return 0; }
+    [1] t.rea:1: an array cannot be thrown: throw a number, a string or an object.
+int main() { throw; }
+    [1] L1: 'throw' needs a value, as in 'throw "no such file";'.
+T first<T>(T a) { if (length("x") == 1) throw a; return a; } int main() { try { first(3); } catch (int e) { writeln(e); } try { first("s"); } catch (str e) { writeln(e); } return 0; }
+    3
+    s
+int g(int n) { if (n == 2) throw "two"; return n; } int main() { int s = 0; for (int i = 0; i < 4; i++) { try { s = s + 10 * (1 + g(i)) + g(i); } catch (str e) { s = s + 1000; } } writeln(s); return 0; }
+    1074
+int main() { int n = 0; void inner(int k) { try { match k { case 1 -> throw "one"; case v -> { n += v; } } } catch (str e) { n += 100; } } inner(1); inner(5); writeln(n); return 0; }
+    105
+int main() { int a[2]; int i = 5; try { a[i] = 1; } catch (str e) { writeln("no"); } return 0; }
+    [1] t.rea:1: Index 5 out of bounds [0..1] in dimension 1.
+
+# Exceptions and the statements that leave a try, for over lists, bit operators, static and enum.
+int f(int k) { int n = 0; for (int i = 0; i < 6; i++) { switch (i) { case 1: try { continue; } catch (int e) { } case 2: try { if (k == 2) return n; break; } catch (int e) { } case 3: try { throw i; } catch (int e) { n += 100; continue; } default: n++; } n += 10; } return n; } writeln(f(0), " ", f(2)); try { throw "still fine"; } catch (str s) { writeln(s); }
+    143 11
+    still fine
+void deep(int n) { if (n == 0) throw "bottom"; deep(n - 1); } void mid() { try { deep(20); } catch (int e) { writeln("wrong"); } writeln("not reached"); } int main() { try { try { mid(); } catch (str s) { writeln("inner ", s); throw length(s); } } catch (int n) { writeln("outer ", n); } try { try { throw 1; } catch (int e) { throw e + 1; } } catch (int e) { writeln(e); } return 0; }
+    inner bottom
+    outer 6
+    2
+int main() { int n = 0; do { try { n++; if (n < 3) continue; if (n == 5) break; throw n; } catch (int e) { writeln("e", e); } } while (n < 9); while (true) { try { while (true) { try { break; } catch (int e) { } } throw "out"; } catch (str s) { writeln(s); break; } } writeln(n); return 0; }
+    e 3
+    e 4
+    out
+    5
+int count = 0; int next() { count++; return count; } int f() { try { return next() + next(); } catch (int e) { return -1; } } writeln(f(), f(), count);
+    3 7 4
+class A { int x; } A make(int n) { try { return new A { x: n }; } catch (int e) { return nil; } } str say() { try { str s = "ab"; return s + "c"; } catch (str e) { return e; } } writeln(make(4).x, say());
+    4 abc
+class A { int x; A up() { if (my.x > 1) throw my.x; my.x++; return my; } } A a = new A(); try { a.up().up().up().up(); } catch (int e) { writeln("at ", e, " ", a.x); }
+    at 2 2
+int main() { int a[3]; str s = ""; try { a[0] = 1; s = s + "x"; a[1] = 2; throw 0; a[2] = 3; } catch (int e) { } writeln(a[0], a[1], a[2], s); return 0; }
+    1 2 0 x
+int main() { int n = 0; for (int i = 0; i < 100000; i++) { try { if (i % 2 == 0) throw i; n++; } catch (int e) { n += 2; } } writeln(n); return 0; }
+    150000
+int f(int n) { try { if (n == 0) throw 0; return f(n - 1); } catch (int e) { if (n < 5) throw e + 1; return e * 10; } } writeln(f(9));
+    50
+class P { } class Q extends P { } P p = new Q(); try { throw p; } catch (Q q) { writeln("Q"); } catch (P q) { writeln("P"); } try { throw new Q(); } catch (Q q) { writeln("Q"); } catch (P q) { writeln("P"); }
+    P
+    Q
+int main() { for (int i = 0; i < 3; i++) try { if (i == 0) throw 'a'; else throw i; } catch (char c) writeln(c); catch (int n) writeln(n); return 0; }
+    a
+    1
+    2
+int main() { str e = "outer"; try { throw 1; } catch (int e) { e++; writeln(e); } writeln(e); return 0; }
+    2
+    outer
+int main() { try { } catch (int a[]) { } return 0; }
+    [1] L1: expected ')' after the name in 'catch', found '['.
+int main() { try { } catch (text t) { } return 0; }
+    [1] t.rea:1: 'catch' takes a number, a string, a character, a bool or an object of a class.
+int main() { try { } catch (Nope t) { } return 0; }
+    [1] t.rea:1: type 'Nope' is not in scope.
+void f<T>(T a) { try { throw a; } catch (T e) { } } f(1);
+    [1] t.rea:1: 'catch' takes a number, a string, a character, a bool or an object of a class.
+void g() { } int main() { throw g(); return 0; }
+    [1] L1: Compiler Error: Procedure 'g' cannot be used as a function.
+    Compilation failed with errors.
+int main() { mstream m = mstreamcreate(); throw m; return 0; }
+    [1] t.rea:1: a file or a memory stream cannot be thrown: throw a number, a string or an object.
+int main() { throw nope; return 0; }
+    [1] t.rea:1: identifier 'nope' not in scope.
+int main() { try { } catch (int e) { } finally { } return 0; }
+    [1] L1: Rea has no 'finally': write what comes last after the 'try', and in each 'catch' that leaves.
+int main() { try { } catch (...) { } return 0; }
+    [1] L1: expected the name of a type, found '.'.
+type alias Code = int; int main() { try { throw 4; } catch (Code c) { writeln(c); } return 0; }
+    4
+enum E { BAD = 3 } int main() { try { throw BAD; } catch (E e) { writeln(e == E.BAD); } return 0; }
+    true
+throw 2.5;
+    [1] t.rea:1: Unhandled exception: 2.500000
+throw 'x';
+    [1] t.rea:1: Unhandled exception: x
+throw 1 == 1;
+    [1] t.rea:1: Unhandled exception: true
+try { throw 1; } catch (int e) { throw "second"; }
+    [1] t.rea:1: Unhandled exception: second
+void f() { throw 3; } int main() { try { f(); } catch (str s) { } return 0; }
+    [1] t.rea:1: Unhandled exception: 3 (thrown at t.rea:1)
+int main() { int n = 0; int g[][] = [[1, 2], [], [3]]; for (int r[] : g) for (int x : r) n += x; writeln(n); return 0; }
+    6
+int main() { str s = "abc"; for (char c : s) { s = s + c; } writeln(s); int i = 9; for (int i : [1]) { writeln(i); } writeln(i); return 0; }
+    abcabc
+    1
+    9
+class L { int items[]; int sum() { int n = 0; for (int x : my.items) n += x; return n; } } L l = new L(); l.items = [4, 5]; writeln(l.sum());
+    9
+int calls = 0; str parts() { calls++; return "xy"; } for (char c : parts()) write(c, " "); writeln(calls);
+    x y 1
+int find(int a[], int w) { int at = 0; for (int x : a) { if (x == w) return at; at++; } return -1; } writeln(find([5, 6, 7], 7), find([5], 1));
+    2 -1
+for (x : [1, 2]) writeln(x);
+    [1] t.rea:1: identifier 'x' not in scope.
+const int K = 1; for (K : [1, 2]) writeln(1);
+    [1] t.rea:1: cannot assign to constant 'K'.
+class A { int x; } for (A a : nil) writeln(1);
+    [1] t.rea:1: 'for' goes through an array or a string, and this is nil.
+void w(int n) { int s = 0; for (int x : [n, n, n]) s += x; writeln(s); } int t = spawn w(2); join t;
+    6
+for (int x : [1, 2, 3, 4]) { switch (x) { case 2: continue; case 3: writeln("three"); break; default: writeln(x); } if (x == 3) break; }
+    1
+    three
+int8 a = 1; a <<= 6; writeln(a); uint8 u = 255; u &= 15; u |= 128; u ^= 1; u >>= 2; writeln(u); int r[2] = [1, 6]; r[1] <<= 2; r[0] |= r[1]; writeln(r[0], r[1]);
+    64
+    35
+    25 24
+const int A = ~0; const int B = 0xFF & ~0x0F; writeln(A, B, -~4, ~-4, !~0, ~1 + 1);
+    -1 240 5 3 false -1
+writeln(~2.5);
+    [1] t.rea:1: '~' does not work with a real number.
+float f = 1.5; f <<= 1; writeln(f);
+    [1] t.rea:1: '<<' does not work with a real number.
+static int x = 3; writeln(x);
+    [1] L1: expected a name after the type 'static', found 'int'.
+class A { static void f() { super.f(); } } writeln(1);
+    [1] L1: 'super' is for the methods of a class that extends another.
+class A { static int n = 3; int g() { return my.n; } } writeln(new A().g());
+    [1] t.rea:1: 'n' is static and belongs to no object: write 'A.n'.
+class A { static int f() { return 1; } int f() { return 2; } } writeln(1);
+    [1] L1: the class has two members called 'f'.
+class A { static int n = 1; static int f() { return n; } } class B extends A { static int n = 2; int g() { return n + f(); } } B b = new B(); writeln(A.n, B.n, b.g());
+    1 2 3
+class A { static int n = 1; int g(int n) { return n + A.n; } int h() { int n = 7; return n; } } A a = new A(); writeln(a.g(5), a.h());
+    6 7
+int main() { writeln(Later.n, Later.f()); return 0; } class Later { static int n = 4; static int f() { return n * 2; } }
+    4 8
+class M { static int fact(int n) { return n < 2 ? 1 : n * fact(n - 1); } static bool even(int n) { return n == 0 || odd(n - 1); } static bool odd(int n) { return n != 0 && even(n - 1); } } writeln(M.fact(10), M.even(7));
+    3628800 false
+class Reg { int id; static Reg last = nil; static str log = ""; Reg(int n) { my.id = n; last = my; log = log + inttostr(n); } } new Reg(3); new Reg(4); writeln(Reg.last.id, " ", Reg.log);
+    4 34
+class A { static int n = 0; static void add(int k) { n += k; } } A.add(4); A.n++; ++A.n; inc(A.n); writeln(A.n);
+    7
+class A { static int f(int a, int b = 5) { return a + b; } } writeln(A.f(1), A.f(1, 2));
+    6 3
+writeln(LATE); enum { LATE = 3 }
+    3
+enum E { A } int A = 3;
+    [1] t.rea:1: duplicate variable 'A' in this scope: line 1 declares it already.
+class E { } enum E { A } writeln(1);
+    [1] L1: type 'E' already defined.
+enum E { 3 }
+    [1] L1: expected a name in the list of 'enum', found '3'.
+enum E { A B }
+    [1] L1: expected '}' at the end of the enum that begins on line 1, found 'B'.
+enum Day { MON, TUE, WED } str name(Day d) { switch (d) { case MON: return "mon"; case TUE: return "tue"; default: return "other"; } } Day days[] = [WED, MON]; for (Day d : days) write(name(d), " "); writeln(Day.TUE + 1 == WED);
+    other mon true
+enum E { } writeln(1);
+    1
+
+# for (x : list), static members and enumerations.
+int main() { int a[] = [3, 4, 5]; for (int x : a) writeln(x); str s = "héy"; for (char c : "abc") write(c, "."); writeln(); for (str c : s) write(c, "."); writeln(); int e[]; for (int x : e) writeln("none"); for (int x : [7, 8]) writeln(x); return 0; }
+    3
+    4
+    5
+    a.b.c.
+    h.é.y.
+    7
+    8
+class P { int v; } int main() { int g[2][3] = [[1,2,3],[4,5,6]]; for (int row[] : g) { for (int v : row) { if (v == 2) continue; if (v == 5) break; write(v, " "); } writeln(length(row)); } P ps[2]; ps[0] = new P { v: 1 }; ps[1] = new P { v: 2 }; for (P p : ps) p.v += 10; writeln(ps[0].v, ps[1].v); for (str w : split("a,b,c", ",")) write(w, "|"); writeln(); int z; for (z : [1,2]) ; writeln(z); return 0; }
+    1 3 3
+    4 3
+    11 12
+    a |b |c |
+    2
+int main() { int a[] = [1, 2]; for (int x : a) { setlength(a, length(a) + 1); a[0] = 9; writeln(x); } writeln(length(a)); return 0; }
+    1
+    2
+    4
+int main() { for (int x : 5) writeln(x); return 0; }
+    [1] t.rea:1: 'for' goes through an array or a string, and this is int.
+int main() { for (int x : ["a"]) writeln(x); return 0; }
+    [1] t.rea:1: 'for' holds int, and value 1 here is a string.
+int main() { float f[] = [1.5]; for (int x : f) writeln(x); return 0; }
+    1
+class M { static int count = 2; static str names[] = ["a", "b"]; const int K = 3; int id; M() { count++; my.id = count; } static int twice(int x) { return x * 2 * K; } int go() { return twice(my.id) + M.twice(1); } static M make() { return new M(); } } class N extends M { N() { super(); } int all() { return count; } } int main() { M a = new M(); M b = M.make(); writeln(M.count, a.go(), M.twice(4), length(M.names), M.names[1]); N n = new N(); writeln(N.count, n.all(), N.twice(1)); M.count = 50; M.count += 1; M.names[0] = "z"; writeln(M.count, M.names[0]); int t = spawn M.twice(1); join t; return 0; }
+    4 24 24 2 b
+    5 5 6
+    51 z
+class M { static int f() { return my.x; } int x; } int main() { return 0; }
+    [1] L1: 'my' is the object that a method belongs to: a static member has none.
+class M { int x; static int f() { return x; } } int main() { return 0; }
+    [1] t.rea:1: 'x' is a field of this class, and a static member has no object to read it from.
+class M { static int f() { return 1; } } int main() { M m = new M(); writeln(m.f()); return 0; }
+    [1] t.rea:1: 'f' is static and belongs to no object: write 'M.f(...)'.
+class M { static int f; int f; } int main() { return 0; }
+    [1] L1: the class has two members called 'f'.
+class M { static int f; } int main() { writeln(M.g, M.h()); M m = new M(); writeln(m.f); return 0; }
+    [1] t.rea:1: 'M' is a class and not an object: 'g' is no constant and no static member that it has.
+    t.rea:1: identifier 'M' not in scope yet: line 1 declares it.
+    t.rea:1: Unknown method 'h' on class 'M'.
+    t.rea:1: 'f' is static and belongs to no object: write 'M.f'.
+class M { static int f(int a) { return a; } } int main() { writeln(M.f("x")); M.f(); return 0; }
+    [1] t.rea:1: Not enough arguments for 'M.f'.
+enum Color { RED, GREEN = 5, BLUE } enum { A, B } int main() { Color c = BLUE; writeln(c, RED, Color.GREEN); switch (c) { case Color.BLUE: writeln("blue"); } int a[Color.GREEN]; writeln(length(a)); return 0; }
+    6 0 5
+    blue
+    5
+enum Color { RED, GREEN = 5, BLUE }; int main() { Color c = BLUE; writeln(c, RED, Color.GREEN); switch (c) { case Color.BLUE: writeln("blue"); } int a[Color.GREEN]; writeln(length(a)); match c { case RED -> writeln("r"); case BLUE -> writeln("b"); } return 0; }
+    6 0 5
+    blue
+    5
+    b
+enum Color { RED } int main() { Color.RED = 3; return 0; }
+    [1] t.rea:1: cannot assign to constant 'Color.RED'.
+enum Color { RED } int main() { RED = 3; return 0; }
+    [1] t.rea:1: cannot assign to constant 'RED'.
+int main() { int i = 5; uint8 u = 5; uint64 q = 0; writeln(~i, ~0, ~u, ~q, ~~i); u = ~u; writeln(u); const int M = ~7; writeln(M, i & ~1); int x = 6; x <<= 3; x |= 1; x ^= 3; x &= 0xF7; x >>= 1; writeln(x); return 0; }
+    L1: Compiler warning: assigning INT64 to UINT8 may lose precision.
+    -6 -1 -6 18446744073709551615 5
+    250
+    -8 4
+    25
+int main() { int a = 3, b = 4; writeln(a<b, a<=b, a<<1, a>>1, a>=b, a^b, a|b, a&b, a&&b, a||b); return 0; }
+    true true 6 1 false 7 7 0 true true
+class M { const int K = 4; int x; } int main() { M m = new M(); writeln(M.K, m.K); return 0; }
+    4 4
+
+# Whether a value fits where it goes is seen before the program runs.
+int main() { str s[] = ["a"]; for (int x : s) writeln(x); return 0; }
+    [1] t.rea:1: 'x' is int, and this value is a string.
+int main() { for (int c : "ab") write(c, " "); writeln(); for (str s : [ 'a', "b"]) write(s); writeln(); return 0; }
+    97 98 
+    ab
+int main() { int a[2][2]; a[0] = ["x", "y"]; return 0; }
+    [1] t.rea:1: 'a' holds int, and value 1 here is a string.
+int main() { int a[2][2] = [[1, 2], [3, "x"]]; return 0; }
+    [1] t.rea:1: 'a' holds int, and value 4 here is str.
+int main() { str s[] = ["a"]; int a[] = s; a = s; return 0; }
+    [1] t.rea:1: 'a' is an array of int, and this value is an array of str.
+    t.rea:1: 'a' is an array of int, and this value is an array of str.
+void f(int a[]) { } int main() { str s[] = ["a"]; f(s); f(3); f([1, "a"]); return 0; }
+    [1] t.rea:1: 'f' takes an array of int for 'a', and this value is an array of str.
+    t.rea:1: 'f' takes an array of int for 'a', and this value is a whole number.
+    t.rea:1: 'f' takes an array of int for 'a', and value 2 of this list is a string.
+class P { int v; void go(str s, float f) { } } int main() { P p = new P(); p.go(3, 1); p.go("a", "b"); p.go('c', 'd'); return 0; }
+    [1] t.rea:1: 'go' takes str for 's', and this value is a whole number.
+    t.rea:1: 'go' takes float for 'f', and this value is a string.
+class P { int v; P(int n) { my.v = n; } } class Q extends P { Q(str s) { super(s); } } int main() { P p = new P("x"); Q q = new Q(3); return 0; }
+    [1] t.rea:1: 'super' takes int for 'n', and this value is a string.
+    t.rea:1: 'P' takes int for 'n', and this value is a string.
+    t.rea:1: 'Q' takes str for 's', and this value is a whole number.
+class P { int v; str s; P o; } int main() { P p = new P(); p.v = "x"; p.s = 3; p.o = 3; p.o = p; p.o.v = nil; p.v += "a"; p.s += 3; p.s += "x"; p.v -= "x"; return 0; }
+    [1] t.rea:1: 'v' is int, and this value is a string.
+    t.rea:1: 's' is str, and this value is a whole number.
+    t.rea:1: 'o' is P, and this value is a whole number.
+    t.rea:1: 'v' is int, and this value is nil.
+    t.rea:1: 'v' is a whole number, and with '+=' it would be a string.
+    t.rea:1: '-' does not work with a string.
+int main() { str s = "a"; s++; return 0; }
+    [1] t.rea:1: '++' does not work with a string.
+int main() { str s = "a"; writeln(-s, !s, ~s); while (s) { } return 0; }
+    [1] t.rea:1: '-' does not work with a string.
+    t.rea:1: a condition is a bool, a number or an object, and this value is a string.
+    t.rea:1: '~' does not work with a string.
+    t.rea:1: a condition is a bool, a number or an object, and this value is a string.
+int main() { int x = true ? "a" : "b"; int y = true ? 1 : "b"; return 0; }
+    [1] t.rea:1: 'x' is int, and this value is a string.
+class P { int v; } int main() { P p = nil; int i = 0; writeln(p == nil, i == nil); writeln("a" == nil); return 0; }
+    [1] t.rea:1: a whole number cannot be compared with nil.
+    t.rea:1: a string cannot be compared with nil.
+class P { int v; } int main() { P p = new P(); writeln(p == 3); writeln(p + 1); return 0; }
+    [1] t.rea:1: an object of class 'P' cannot be compared with a whole number.
+    t.rea:1: '+' does not work with an object of class 'P'.
+int main() { writeln("a" + 1, 1 + "a", 'a' + 1, 'a' + 'b', "a" + 2.5, "a" + true); return 0; }
+    a1 1a 98 ab a2.500000 atrue
+int main() { int x = true + 1; bool b = 3 > 2; int c = b; writeln(x, c, b & true); if (b == 1) writeln("q"); return 0; }
+    2 1 true
+    q
+int main() { text t; int x = t; t = 3; mstream m = mstreamcreate(); m = nil; return 0; }
+    [1] t.rea:1: 'x' is int, and this value is a file or a memory stream.
+    t.rea:1: 't' is text, and this value is a whole number.
+class M { static int a = 2.7; static int b = a + 1; static str s = "x"; } writeln(M.a, M.b, M.s); int g = 7 / 2; writeln(g); int8 h = 3.9; writeln(h);
+    2 3 x
+    3
+    3
+class M { static int f() { return g() + 1; } static int g() { return 4; } } int main() { writeln(M.f()); spawn M.f(); return 0; }
+    5
+T id<T>(T a) { return a; } int main() { int x = id("a"); str s = id("b"); int y = id(3); writeln(s, y); return 0; }
+    [1] t.rea:1: Type mismatch: Cannot assign STRING to integer.
+class A { int x; } class B extends A { } class C { } A f() { return new B(); } A g() { return new C(); } B h() { return new A(); } int main() { return 0; }
+    [1] t.rea:1: 'g' returns A, and this value is an object of class 'C'.
+int f() { halt(3); } int g() { while (true) { } } int h() { throw 1; } int main() { f(); return 0; }
+    [3] 
+int f(int x); int main() { writeln(f(3)); return 0; } int f(int x) { return x; }
+    3
+class Shape { static int count = 0; int id; Shape() { count += 1; my.id = count; } } class Sq extends Shape { Sq() { super(); } } int main() { Shape shape = new Shape(); new Sq(); writeln(Shape.count, shape.id, Sq.count); return 0; }
+    2 1 2
+enum E { A = -2, B, C = B + 10, D = 1 << 4, } int main() { writeln(A, B, C, D, E.C); E e = D; e = 3; writeln(e); return 0; }
+    -2 -1 9 16 9
+    3
+enum E { A, A } int main() { return 0; }
+    [1] L1: 'A' stands twice in the list of 'enum'.
+int main() { enum E { A } return 0; }
+enum E { A = 2.5 } int main() { return 0; }
+    [1] L1: Integer constant 'A' cannot have a real value.
+int main() { int enum = 3; int static = 4; writeln(enum + static); return 0; }
+    7
+
+# The same for the simplest forms.
+void f() { return 1; } int main() { f(); writeln("ran"); return 0; }
+    [1] L1: this function returns nothing, so 'return' takes no value here.
+int f() { } int main() { writeln(f()); return 0; }
+    [1] L1: 'f' has a result, and no 'return' gives it one.
+int f(int x) { if (x > 0) return 1; } int main() { writeln(f(0)); return 0; }
+    nil
+int f() { return; } int main() { writeln(f()); return 0; }
+    [1] L1: return requires a value.
+int f() { return "a"; } int main() { writeln(f()); return 0; }
+    [1] t.rea:1: 'f' returns int, and this value is a string.
+int f() { return 2.5; } int main() { writeln(f()); return 0; }
+    2
+int main() { int i = "3"; writeln(i); return 0; }
+    [1] t.rea:1: 'i' is int, and this value is a string.
+int main() { int i = 2.5; writeln(i); return 0; }
+    2
+int main() { int i; i = 2.5; writeln(i); return 0; }
+    2
+int main() { int i; i = "x"; writeln(i); return 0; }
+    [1] t.rea:1: 'i' is int, and this value is a string.
+int main() { str s = 5; writeln(s); return 0; }
+    [1] t.rea:1: 's' is str, and this value is a whole number.
+int main() { int a[3]; a[0] = "x"; writeln(a[0]); return 0; }
+    [1] t.rea:1: 'a' holds int, and this value is a string.
+int main() { int a[3]; a[0] = 2.5; writeln(a[0]); return 0; }
+    2
+int f(int x) { return x; } int main() { writeln(f("a")); return 0; }
+    [1] t.rea:1: 'f' takes int for 'x', and this value is a string.
+int f(int x) { return x; } int main() { writeln(f(2.5)); return 0; }
+    2
+class P { int x; } int main() { P p = new P(); p.x = "a"; writeln(p.x); return 0; }
+    [1] t.rea:1: 'x' is int, and this value is a string.
+class P { int x; } int main() { P p = new P(); int i = p; writeln(i); return 0; }
+    [1] t.rea:1: 'i' is int, and this value is an object of class 'P'.
+class P { int x; } int main() { P p = 5; writeln("ran"); return 0; }
+    [1] t.rea:1: 'p' is P, and this value is a whole number.
+class P { int x; } class Q { int y; } int main() { P p = new Q(); writeln("ran"); return 0; }
+    [1] t.rea:1: 'p' is P, and this value is an object of class 'Q'.
+class P { int x; } class Q extends P { int y; } int main() { P p = new Q(); Q q = p; writeln("ran"); return 0; }
+    ran
+int main() { bool b = 1; writeln(b); int i = true; writeln(i); return 0; }
+    true
+    1
+int main() { char c = 65; int i = 'a'; c = 'b'; writeln(c, i); return 0; }
+    b 97
+int main() { str s = 'a'; char c = "b"; writeln(s, c); return 0; }
+    a b
+int g = "x"; int main() { writeln(g); return 0; }
+    [1] t.rea:1: 'g' is int, and this value is a string.
+int g = 2.5; int main() { writeln(g); return 0; }
+    2
+int main() { float f = 3; double d = f; f = d; writeln(f, " ", d); return 0; }
+    3.000000 3.000000
+int main() { str s = "a" + 1; writeln(s); return 0; }
+    a1
+int main() { int i = 5 - "a"; writeln(i); return 0; }
+    [1] t.rea:1: '-' does not work with a string.
+int main() { writeln("a" * 2); return 0; }
+    [1] t.rea:1: '*' does not work with a string.
+int main() { if ("a" == 1) writeln("eq"); else writeln("ne"); return 0; }
+    [1] t.rea:1: a string cannot be compared with a whole number.
+int main() { if ("a") writeln("yes"); return 0; }
+    [1] t.rea:1: a condition is a bool, a number or an object, and this value is a string.
+int main() { int i = 3; if (i) writeln("yes"); while (i) i = i - 1; return 0; }
+    yes
+void f() { } int main() { int i = f(); writeln(i); return 0; }
+    [1] L1: Compiler Error: Procedure 'f' cannot be used as a function.
+    Compilation failed with errors.
+int main() { int i = 5; i <<= 2; i &= 6; i |= 9; i ^= 3; i >>= 1; i %= 4; writeln(i, ~i); return 0; }
+    3 -4
+int main() { int i = 5; i += 2; i *= 3; i -= 1; i /= 2; writeln(i); return 0; }
+    10
+int main() { int a[3] = {1,2,3}; for (int x : a) writeln(x); return 0; }
+    [1] L1: expected a value after '=', found '{'.
+class M { static int twice(int x) { return x * 2; } } int main() { writeln(M.twice(4)); return 0; }
+    8
+class M { static int n; } int main() { M.n = 4; writeln(M.n); return 0; }
+    4
+enum E { A, B } int main() { writeln(B); return 0; }
+    1
+interface S { int area(); } class Q implements S { int area() { return 4; } } int main() { S s = new Q(); writeln(s.area()); return 0; }
+    [1] L1: expected ',' or ';' after the declaration of 'S', found '{'.
+int main() { writeln(5 | 2, " ", 6 & 3, " ", 5 ^ 1, " ", 1 << 3, " ", !true); return 0; }
+    7 2 4 8 false
+int main() { long l = 5; int i = l; l = 3000000000; i = l; writeln(i); return 0; }
+    [1] t.rea:1: type 'long' is not in scope.
+int main() { int a[2] = {1, "x"}; writeln(a[1]); return 0; }
+    [1] L1: expected a value after '=', found '{'.
+int main() { int[] a = [1, 2]; writeln(length(a)); return 0; }
+    [1] L1: expected a name after the type 'int' (the size of an array follows its name: 'int a[3];'), found '['.
+
+# The same across modules.
+@shapes.rea module Shapes { export class Problem { str text; Problem(str t) { my.text = t; } } export class Deep extends Problem { Deep() { super("deep"); } } export class Shape { static int count = 0; static str names[] = ["none"]; static const int LIMIT = 9; int id; Shape() { count++; my.id = count; if (count > LIMIT) throw new Problem("too many"); } static int twice(int x) { return x * 2 + helper(); } int again() { return twice(my.id); } } export enum Color { RED, GREEN = 5, BLUE } enum Hidden { SECRET } int helper() { return 0; } export int secret() { return Hidden.SECRET + Color.BLUE; } export void fail(int k) { if (k == 0) throw "text"; if (k == 1) throw new Deep(); throw k; } export int careful(int k) { try { fail(k); } catch (str s) { return -1; } catch (Problem p) { return length(p.text); } catch (int n) { return n; } return 0; } }
+#import "shapes.rea";\nint main() {\nShape a = new Shape(); Shape b = new Shape();\nwriteln(Shape.count, " ", Shape.twice(4), " ", b.again(), " ", Shape.names[0], " ", Shape.LIMIT);\nShape.count = 7; Shape.names[0] = "x";\nwriteln(new Shape().id, " ", Shape.names[0], " ", RED, Color.GREEN, BLUE, " ", secret());\nColor c = Color.BLUE; switch (c) { case BLUE: writeln("blue"); }\nfor (int k = 0; k < 4; k++) { try { fail(k); } catch (Problem p) { writeln("problem ", p.text); } catch (str s) { writeln("str ", s); } catch (int n) { writeln("int ", n); } }\nwriteln(careful(0), careful(1), careful(2));\ntry { new Shape(); new Shape(); } catch (Problem p) { writeln(p.text); }\nreturn 0;\n}
+    2 8 4 none 9
+    8 x 0 5 6 6
+    blue
+    str text
+    problem deep
+    int 2
+    int 3
+    -1 4 2
+    too many
+#import "shapes.rea" as S;\nint main() {\nShape a = new Shape(); Shape b = new Shape();\nwriteln(Shape.count, " ", Shape.twice(4), " ", b.again(), " ", Shape.names[0]);\nShape.count = 7;\nwriteln(new Shape().id, " ", S.RED, Color.GREEN);\nColor c = S.BLUE; writeln(c);\ntry { S.fail(1); } catch (Problem p) { writeln("problem ", p.text); }\nreturn 0;\n}
+    2 8 4 none
+    8 0 5
+    6
+    problem deep
+#import "shapes.rea";\nint main() { writeln(SECRET); writeln(Hidden.SECRET); return 0; }
+    [1] t.rea:2: identifier 'SECRET' is not a value export.
+    t.rea:2: identifier 'Hidden' not in scope.
+#import "shapes.rea";\nclass Mine extends Shape { Mine() { super(); } int c() { return count + twice(1); } }\nint main() { Mine m = new Mine(); writeln(m.c(), " ", Mine.count); fail(1); return 0; }
+    [1] ./shapes.rea:1: Unhandled exception: an object of class 'Deep'
+    3 1
+@pl3.rea module P3 { export str a[2] = ["x", "y"]; export str b[] = ["x", "y"]; export str c[]; export str d[2]; }
+#import "pl3.rea";\n#import "shapes.rea";\nint main() { P3.d[0] = 3; int x = P3.b[0]; Shape.count = "x"; Shape.names[0] = 1; Shape.twice("k"); return 0; }
+    [1] t.rea:3: 'P3.d' holds str, and this value is a whole number.
+    t.rea:3: 'x' is int, and this value is a string.
+    t.rea:3: 'Shape.count' is int, and this value is a string.
+    t.rea:3: 'Shape.names' holds str, and this value is a whole number.
+    t.rea:3: 'Shape.twice' takes int for 'x', and this value is a string.
+# An imported array is indexed by either of its names.
+#import "pl3.rea";\nint main() { P3.d[0] = "zq"; writeln(P3.d[0], P3.b[1], b[0][1], length(P3.b), length(P3.d[0])); P3.b = ["k"]; writeln(P3.b[0]); str q[] = P3.b; writeln(q[0]); return 0; }
+    zq y x 2 2
+    k
+    k

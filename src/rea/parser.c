@@ -61,6 +61,11 @@ typedef struct {
     int innerScopes; // how many classes, modules, functions and blocks are open
     int classNames;  // where the names of the class at hand begin
     int classScopes; // `innerScopes` directly inside it
+    bool inStatic;   // in a static member of the class, which belongs to no object
+    int tries;       // how many `try` blocks of this function are open here,
+    int breakTries;  // how many were where the loop or switch begins that a `break` leaves,
+    int loopTries;   // and the loop that a `continue` belongs to
+    int forEachCount;
 } ReaParser;
 
 static void reaCheckToken(ReaParser *p);
@@ -614,6 +619,14 @@ static bool reaFillInConstants(ReaParser *p, AST *expr, ReaNameKind *kind, const
         if (!of || !of->value || !member || !member->value) return false;
         ReaNameKind left = reaMeaning(p, of->value, &value);
         freeValue(&value);
+        if (left == REA_NAME_UNKNOWN) {
+            // `Color.RED`
+            char listed[MAX_SYMBOL_LENGTH * 2 + 2];
+            snprintf(listed, sizeof(listed), "%s$%s", of->value, member->value);
+            bool found = reaMeaning(p, listed, &value) == REA_NAME_CONSTANT && becomeLiteral(expr, &value);
+            freeValue(&value);
+            if (found) return true;
+        }
         bool known = left == REA_NAME_UNKNOWN && reaMemberConstant(p, of->value, member->value, &value) &&
                      becomeLiteral(expr, &value);
         freeValue(&value);
@@ -749,6 +762,13 @@ static bool looksLikeCallTypeArguments(ReaParser *p);
 static AST *parseMatch(ReaParser *p);
 static AST *parseTry(ReaParser *p);
 static AST *parseThrow(ReaParser *p);
+static AST *parseForEach(ReaParser *p);
+static bool reaAtForEach(ReaParser *p);
+static AST *reaCall(const char *name, int line);
+static AST *reaDeclare(const char *name, AST *type, AST *value, int line);
+static void reaNameStatic(Token *name, const char *cls);
+static AST *ensureCompound(AST *node);
+static AST *parseArrayType(ReaParser *p, AST *baseType, VarType *vtype_out, bool allowOpen);
 static bool tokenIsIdentifierLike(ReaTokenType t);
 static bool tokenIsNameToken(ReaTokenType t);
 static bool reaStartsExpression(ReaTokenType t);
@@ -1195,7 +1215,7 @@ static AST *parseFactor(ReaParser *p) {
         int line = p->current.line;
         reaAdvance(p); // consume 'super'
         const char *parent = p->currentParentClassName;
-        if (!parent) {
+        if (!parent || p->inStatic) {
             reaGiveUp(p, line, "'super' is for the methods of a class that extends another");
             return NULL;
         }
@@ -1387,10 +1407,11 @@ static AST *parseFactor(ReaParser *p) {
         reaAdvance(p);
         return node;
     } else if (tokenIsNameToken(p->current.type) || p->current.type == REA_TOKEN_MYSELF) {
-        if (p->current.type == REA_TOKEN_MYSELF && !p->currentClassName) {
-            char quoted[16], why[80];
+        if (p->current.type == REA_TOKEN_MYSELF && (!p->currentClassName || p->inStatic)) {
+            char quoted[16], why[96];
             reaQuoteToken(&p->current, quoted, sizeof(quoted));
-            snprintf(why, sizeof(why), "%s is the object that a method belongs to: there is none here", quoted);
+            snprintf(why, sizeof(why), "%s is the object that a method belongs to: %s", quoted,
+                     p->inStatic ? "a static member has none" : "there is none here");
             reaGiveUp(p, p->current.line, why);
             return NULL;
         }
@@ -1463,6 +1484,20 @@ static AST *parseFactor(ReaParser *p) {
         setLeft(node, right);
         setTypeAST(node, TYPE_BOOLEAN);
         return node;
+    } else if (p->current.type == REA_TOKEN_TILDE) {
+        // ~x is x ^ -1
+        int line = p->current.line;
+        reaAdvance(p);
+        AST *value = parseFactor(p);
+        if (!value) return NULL;
+        AST *ones = newASTNode(AST_NUMBER, newToken(TOKEN_INTEGER_CONST, "-1", line, 0));
+        setTypeAST(ones, TYPE_INT64);
+        ones->i_val = -1;
+        AST *node = newASTNode(AST_BINARY_OP, newToken(TOKEN_XOR, "~", line, 0));
+        setLeft(node, value);
+        setRight(node, ones);
+        setTypeAST(node, value->var_type == TYPE_UINT64 ? TYPE_UINT64 : TYPE_INT64);
+        return node;
     } else if (p->current.type == REA_TOKEN_LEFT_PAREN) {
         reaAdvance(p);
         AST *expr = parseExpression(p);
@@ -1513,6 +1548,11 @@ static const char *opLexeme(TokenType t) {
         case TOKEN_LESS: return "<";
         case TOKEN_LESS_EQUAL: return "<=";
         case TOKEN_ASSIGN: return "=";
+        case TOKEN_SHL: return "<<";
+        case TOKEN_SHR: return ">>";
+        case TOKEN_AND: return "&";
+        case TOKEN_OR: return "|";
+        case TOKEN_XOR: return "^";
         default: return "";
     }
 }
@@ -1922,6 +1962,11 @@ static AST *parseAssignment(ReaParser *p) {
         case REA_TOKEN_STAR_EQUAL:    assignType = TOKEN_MUL; break;
         case REA_TOKEN_SLASH_EQUAL:   assignType = TOKEN_SLASH; break;
         case REA_TOKEN_PERCENT_EQUAL: assignType = TOKEN_MOD; break;
+        case REA_TOKEN_SHIFT_LEFT_EQUAL:  assignType = TOKEN_SHL; break;
+        case REA_TOKEN_SHIFT_RIGHT_EQUAL: assignType = TOKEN_SHR; break;
+        case REA_TOKEN_AND_EQUAL:     assignType = TOKEN_AND; break;
+        case REA_TOKEN_OR_EQUAL:      assignType = TOKEN_OR; break;
+        case REA_TOKEN_XOR_EQUAL:     assignType = TOKEN_XOR; break;
         default: return left;
     }
     int line = p->current.line;
@@ -2185,6 +2230,11 @@ static bool reaAtDeclaration(ReaParser *p) {
             case REA_TOKEN_STAR_EQUAL:
             case REA_TOKEN_SLASH_EQUAL:
             case REA_TOKEN_PERCENT_EQUAL:
+            case REA_TOKEN_SHIFT_LEFT_EQUAL:
+            case REA_TOKEN_SHIFT_RIGHT_EQUAL:
+            case REA_TOKEN_AND_EQUAL:
+            case REA_TOKEN_OR_EQUAL:
+            case REA_TOKEN_XOR_EQUAL:
             case REA_TOKEN_PLUS_PLUS:
             case REA_TOKEN_MINUS_MINUS:
             case REA_TOKEN_DOT:
@@ -2265,6 +2315,11 @@ static bool looksLikeMatchStatement(ReaParser *p) {
             case REA_TOKEN_STAR_EQUAL:
             case REA_TOKEN_SLASH_EQUAL:
             case REA_TOKEN_PERCENT_EQUAL:
+            case REA_TOKEN_SHIFT_LEFT_EQUAL:
+            case REA_TOKEN_SHIFT_RIGHT_EQUAL:
+            case REA_TOKEN_AND_EQUAL:
+            case REA_TOKEN_OR_EQUAL:
+            case REA_TOKEN_XOR_EQUAL:
             case REA_TOKEN_PLUS_PLUS:
             case REA_TOKEN_MINUS_MINUS:
             case REA_TOKEN_SEMICOLON:
@@ -2485,6 +2540,7 @@ const char *reaKindName(VarType type) {
         {TYPE_DOUBLE, "float"}, {TYPE_REAL, "float"}, {TYPE_FLOAT, "float32"}, {TYPE_LONG_DOUBLE, "long double"},
         {TYPE_CHAR, "char"}, {TYPE_WIDECHAR, "char"}, {TYPE_STRING, "str"}, {TYPE_UNICODE_STRING, "str"},
         {TYPE_BOOLEAN, "bool"}, {TYPE_NIL, "nil"}, {TYPE_ARRAY, "array"}, {TYPE_POINTER, "object"}, {TYPE_RECORD, "object"},
+        {TYPE_FILE, "text"}, {TYPE_MEMORYSTREAM, "mstream"},
     };
     for (size_t i = 0; i < sizeof(kNames) / sizeof(kNames[0]); i++) {
         if (kNames[i].type == type) return kNames[i].name;
@@ -2742,7 +2798,7 @@ static AST *parseVarDecl(ReaParser *p) {
     AST *compound = newASTNode(AST_COMPOUND, NULL);
     compound->i_val = 1; // mark as declaration group wrapper
     // Mark as global scope only when parsing at the top level
-    compound->is_global_scope = (p->functionDepth == 0 && p->currentClassName == NULL);
+    compound->is_global_scope = p->functionDepth == 0 && (!p->currentClassName || p->inStatic);
 
     AST *result = NULL;
     for (bool first = true;; first = false) {
@@ -2798,7 +2854,7 @@ static AST *parseVarDecl(ReaParser *p) {
                  * later assignments simply overwrite it). Enforce the FIELD-003
                  * constant boundary here exactly as aether does. Locals
                  * (functionDepth > 0) and globals (no class) are unrestricted. */
-                if (p->currentClassName && p->functionDepth == 0) {
+                if (p->currentClassName && p->functionDepth == 0 && !p->inStatic) {
                     init = reaValidateFieldDefault(p, init, vtype_local, eqLine);
                 } else {
                     init = reaFitArrayValues(p, varType, init, nameTok->value, eqLine);
@@ -2814,7 +2870,7 @@ static AST *parseVarDecl(ReaParser *p) {
         }
 
         // A field is no name of its own: it is read through its object
-        if (!p->currentClassName || p->functionDepth > 0) reaNoteName(p, nameTok->value, false, NULL);
+        if (!p->currentClassName || p->functionDepth > 0 || p->inStatic) reaNoteName(p, nameTok->value, false, NULL);
 
         if (p->current.type != REA_TOKEN_COMMA) {
             char what[MAX_SYMBOL_LENGTH + 64];
@@ -2840,15 +2896,61 @@ static AST *parseVarDecl(ReaParser *p) {
 
 /* The place of the next function in the table of its class's methods, -1 for one that is no method. */
 static int reaNextMethodIndex(ReaParser *p) {
-    return p->currentClassName && p->functionDepth == 0 ? p->currentMethodIndex++ : -1;
+    return p->currentClassName && p->functionDepth == 0 && !p->inStatic ? p->currentMethodIndex++ : -1;
 }
 
+/* A static member is a variable or a function like those outside of classes, by a name that no program can write:
+ * `count` of `class Shape` is `Shape$count`. */
+static void reaNameStatic(Token *name, const char *cls) {
+    size_t length = strlen(cls) + 1 + strlen(name->value) + 1;
+    char *full = (char *)malloc(length);
+    if (!full) return;
+    snprintf(full, length, "%s$%s", cls, name->value);
+    free(name->value);
+    name->value = full;
+    name->length = strlen(full);
+}
+
+static AST *parseFunction(ReaParser *p, Token *nameTok, AST *typeNode, VarType vtype, int methodIndex, bool pointerWrapped);
+
 static AST *parseFunctionDecl(ReaParser *p, Token *nameTok, AST *typeNode, VarType vtype, int methodIndex, bool pointerWrapped) {
+    int tries = p->tries, breakTries = p->breakTries, loopTries = p->loopTries;
+    p->tries = p->breakTries = p->loopTries = 0;
+    AST *function = parseFunction(p, nameTok, typeNode, vtype, methodIndex, pointerWrapped);
+    p->tries = tries;
+    p->breakTries = breakTries;
+    p->loopTries = loopTries;
+    return function;
+}
+
+/* Whether a function's body has a `return`, or something else that keeps it from getting to its end: a `throw`, a
+ * halt() or a loop without an end. */
+static bool reaMayReturn(const AST *node) {
+    if (!node || astNoRoomFor(node) || node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) return false;
+    if (node->type == AST_RETURN) return true;
+    if (node->type == AST_WHILE && node->left && node->left->type == AST_BOOLEAN && node->left->i_val) return true;
+    if (node->type == AST_PROCEDURE_CALL && node->token && node->token->value &&
+        (strcmp(node->token->value, "__rea_throw") == 0 || strcasecmp(node->token->value, "halt") == 0)) return true;
+    if (reaMayReturn(node->left) || reaMayReturn(node->right) || reaMayReturn(node->extra)) return true;
+    for (int i = 0; i < node->child_count; i++) {
+        if (reaMayReturn(node->children[i])) return true;
+    }
+    return false;
+}
+
+/* Whether `Node.Node` is what this name says: a constructor. */
+static bool reaMakes(const char *name) {
+    const char *dot = strchr(name, '.');
+    return dot && strlen(dot + 1) == (size_t)(dot - name) && strncasecmp(name, dot + 1, (size_t)(dot - name)) == 0;
+}
+
+static AST *parseFunction(ReaParser *p, Token *nameTok, AST *typeNode, VarType vtype, int methodIndex, bool pointerWrapped) {
     
     VarType prevType = p->currentFunctionType;
     int prevDepth = p->functionDepth;
     // A function inside a method is not one itself: only the method can call it, by its bare name
-    const char *cls = prevDepth == 0 ? p->currentClassName : NULL;
+    const char *cls = prevDepth == 0 && !p->inStatic ? p->currentClassName : NULL;
+    if (prevDepth == 0 && p->inStatic) reaNameStatic(nameTok, p->currentClassName);
     p->currentFunctionType = vtype;
     int names = reaOpenNames(p); // after an error the rest of them end with the parser
     if (++p->functionDepth > MAX_ROUTINE_LEVELS) {
@@ -3071,6 +3173,12 @@ static AST *parseFunctionDecl(ReaParser *p, Token *nameTok, AST *typeNode, VarTy
         if (local_proc_table) {
             popProcedureTable(false);
         }
+        if (block && vtype != TYPE_VOID && !g_reaGaveUp && !p->hadError && strcasecmp(nameTok->value, "main") != 0 &&
+            !reaMakes(nameTok->value) && !reaMayReturn(block)) {
+            const char *own = strpbrk(nameTok->value, ".$");
+            reaDiagf("L%d: '%s' has a result, and no 'return' gives it one.\n", nameTok->line, own ? own + 1 : nameTok->value);
+            p->hadError = true;
+        }
     } else if (!g_reaGaveUp) {
         // `int f(int x);`, whose body comes later
         char what[MAX_SYMBOL_LENGTH + 64];
@@ -3285,6 +3393,15 @@ static AST *parseBlock(ReaParser *p) {
     return block;
 }
 
+/* A call of a built-in routine that programs do not see. */
+static AST *reaCall(const char *name, int line) {
+    AST *call = newASTNode(AST_PROCEDURE_CALL, newToken(TOKEN_IDENTIFIER, name, line, 0));
+    setTypeAST(call, strcmp(name, "__pas_try_enter") == 0 || strcmp(name, "__rea_caught") == 0 ? TYPE_BOOLEAN
+                     : strncmp(name, "__rea_index", 11) == 0                                   ? TYPE_INT64
+                     : strcmp(name, "__rea_thrown") == 0                                       ? TYPE_UNKNOWN : TYPE_VOID);
+    return call;
+}
+
 static AST *parseReturn(ReaParser *p) {
     ReaToken ret = p->current;
     reaAdvance(p); // consume 'return'
@@ -3292,6 +3409,10 @@ static AST *parseReturn(ReaParser *p) {
     if (p->current.type != REA_TOKEN_SEMICOLON && p->current.type != REA_TOKEN_RIGHT_BRACE) {
         value = parseExpression(p);
         if (!value) return NULL;
+        if (p->currentFunctionType == TYPE_VOID && p->functionDepth > 0) {
+            reaGiveUp(p, ret.line, "this function returns nothing, so 'return' takes no value here");
+            return NULL;
+        }
     } else if (p->currentFunctionType != TYPE_VOID) {
         reaGiveUp(p, ret.line, "return requires a value");
         return NULL;
@@ -3301,6 +3422,7 @@ static AST *parseReturn(ReaParser *p) {
     AST *node = newASTNode(AST_RETURN, retTok);
     setLeft(node, value);
     if (value) setTypeAST(node, value->var_type); else setTypeAST(node, TYPE_VOID);
+    for (int i = 0; i < p->tries; i++) addChild(node, reaCall("__pas_try_leave", ret.line));
     return node;
 }
 
@@ -3310,8 +3432,14 @@ static AST *parseBreak(ReaParser *p) {
     int line = p->current.line;
     reaAdvance(p);
     if (!reaExpect(p, REA_TOKEN_SEMICOLON, isBreak ? "';' after 'break'" : "';' after 'continue'")) return NULL;
-    return isBreak ? newASTNode(AST_BREAK, newToken(TOKEN_BREAK, "break", line, 0))
-                   : newASTNode(AST_CONTINUE, newToken(TOKEN_CONTINUE, "continue", line, 0));
+    AST *leaves = isBreak ? newASTNode(AST_BREAK, newToken(TOKEN_BREAK, "break", line, 0))
+                          : newASTNode(AST_CONTINUE, newToken(TOKEN_CONTINUE, "continue", line, 0));
+    int tries = p->tries - (isBreak ? p->breakTries : p->loopTries);
+    if (tries <= 0) return leaves;
+    AST *all = newASTNode(AST_COMPOUND, NULL);
+    for (int i = 0; i < tries; i++) addChild(all, reaCall("__pas_try_leave", line));
+    addChild(all, leaves);
+    return all;
 }
 
 static AST *parseJoin(ReaParser *p) {
@@ -3380,12 +3508,138 @@ static AST *parseDoWhile(ReaParser *p) {
     return node;
 }
 
+/* `for (str name : names)`, or `for (name : names)` with a variable that is there already. */
+static bool reaAtForEach(ReaParser *p) {
+    if (!tokenIsNameToken(p->current.type)) return false;
+    ReaLexer ahead = p->lexer;
+    ReaToken token = reaNextToken(&ahead);
+    if (token.type == REA_TOKEN_COLON) return true;
+    if (!tokenIsNameToken(token.type)) return false;
+    token = reaNextToken(&ahead);
+    while (token.type == REA_TOKEN_LEFT_BRACKET) {
+        do {
+            token = reaNextToken(&ahead);
+        } while (token.type == REA_TOKEN_NUMBER || tokenIsNameToken(token.type));
+        if (token.type != REA_TOKEN_RIGHT_BRACKET) return false;
+        token = reaNextToken(&ahead);
+    }
+    return token.type == REA_TOKEN_COLON;
+}
+
+static AST *reaVariable(const char *name, VarType type, int line) {
+    AST *variable = newASTNode(AST_VARIABLE, newToken(TOKEN_IDENTIFIER, name, line, 0));
+    setTypeAST(variable, type);
+    return variable;
+}
+
+/* Declares a variable with the value `value`. Without `type` it gets the type of the value. */
+static AST *reaDeclare(const char *name, AST *type, AST *value, int line) {
+    AST *decl = newASTNode(AST_VAR_DECL, NULL);
+    addChild(decl, reaVariable(name, type ? type->var_type : TYPE_UNKNOWN, line));
+    setLeft(decl, value);
+    if (type) setRight(decl, type);
+    setTypeAST(decl, type ? type->var_type : TYPE_UNKNOWN);
+    return decl;
+}
+
+static AST *reaInt64(int line) {
+    AST *type = newASTNode(AST_TYPE_IDENTIFIER, newToken(TOKEN_IDENTIFIER, "int64", line, 0));
+    setTypeAST(type, TYPE_INT64);
+    return type;
+}
+
+/* What the loop goes through is worked out once, before it, and copied: the body may change the original.
+ *
+ *     { list = names; at = first(list); last = last(list); while (at <= last) { { str name = list[at]; body } at += 1; } }
+ */
+static AST *parseForEach(ReaParser *p) {
+    int line = p->current.line;
+    AST *type = NULL;
+    VarType kind = TYPE_UNKNOWN;
+    if (reaPeekToken(p).type != REA_TOKEN_COLON) {
+        type = parsePointerParamType(p);
+        if (!type) return NULL;
+        kind = type->var_type;
+    }
+    Token *name = copyCurrentTokenAsIdentifier(p);
+    if (!name) return NULL;
+    reaAdvance(p);
+    if (type && p->current.type == REA_TOKEN_LEFT_BRACKET) type = parseArrayType(p, type, &kind, true);
+    if (!reaExpect(p, REA_TOKEN_COLON, "':' after the variable of 'for'")) return NULL;
+    AST *through = parseExpression(p);
+    if (!through || !reaExpect(p, REA_TOKEN_RIGHT_PAREN, "')' after what 'for' goes through")) return NULL;
+
+    char list[48], at[48], last[48];
+    int number = p->forEachCount++;
+    snprintf(list, sizeof(list), "__rea_list_%d", number);
+    snprintf(at, sizeof(at), "__rea_at_%d", number);
+    snprintf(last, sizeof(last), "__rea_last_%d", number);
+
+    AST *element = newASTNode(AST_ARRAY_ACCESS, NULL);
+    setLeft(element, reaVariable(list, TYPE_UNKNOWN, line));
+    addChild(element, reaVariable(at, TYPE_INT64, line));
+    setTypeAST(element, TYPE_UNKNOWN);
+    AST *take;
+    if (type) {
+        take = reaDeclare(name->value, type, element, line);
+        reaNoteName(p, name->value, false, NULL);
+    } else {
+        AST *assign = newASTNode(AST_ASSIGN, newToken(TOKEN_ASSIGN, "=", line, 0));
+        setLeft(assign, reaVariable(name->value, TYPE_UNKNOWN, line));
+        setRight(assign, element);
+        take = newASTNode(AST_EXPR_STMT, assign->token);
+        setLeft(take, assign);
+    }
+    freeToken(name);
+    AST *body = parseStatement(p);
+    if (!body) return NULL;
+
+    AST *one = newASTNode(AST_NUMBER, newToken(TOKEN_INTEGER_CONST, "1", line, 0));
+    setTypeAST(one, TYPE_INT64);
+    one->i_val = 1;
+    AST *step = newASTNode(AST_ASSIGN, newToken(TOKEN_PLUS, "+", line, 0));
+    setLeft(step, reaVariable(at, TYPE_INT64, line));
+    setRight(step, one);
+    setTypeAST(step, TYPE_INT64);
+    AST *post = newASTNode(AST_EXPR_STMT, step->token);
+    setLeft(post, step);
+
+    AST *round = newASTNode(AST_COMPOUND, NULL);
+    addChild(round, take);
+    addChild(round, body);
+    AST *rounds = newASTNode(AST_COMPOUND, NULL);
+    addChild(rounds, rewriteContinueWithPost(round, post));
+    addChild(rounds, post);
+    AST *more = newASTNode(AST_BINARY_OP, newToken(TOKEN_LESS_EQUAL, "<=", line, 0));
+    setLeft(more, reaVariable(at, TYPE_INT64, line));
+    setRight(more, reaVariable(last, TYPE_INT64, line));
+    setTypeAST(more, TYPE_BOOLEAN);
+    AST *loop = newASTNode(AST_WHILE, NULL);
+    setLeft(loop, more);
+    setRight(loop, rounds);
+
+    AST *first = reaCall("__rea_index_first", line), *end = reaCall("__rea_index_last", line);
+    addChild(first, reaVariable(list, TYPE_UNKNOWN, line));
+    addChild(end, reaVariable(list, TYPE_UNKNOWN, line));
+    AST *whole = newASTNode(AST_COMPOUND, NULL);
+    addChild(whole, reaDeclare(list, NULL, through, line));
+    addChild(whole, reaDeclare(at, reaInt64(line), first, line));
+    addChild(whole, reaDeclare(last, reaInt64(line), end, line));
+    addChild(whole, loop);
+    return whole;
+}
+
 static AST *parseFor(ReaParser *p) {
     reaAdvance(p); // consume 'for'
     if (!reaExpect(p, REA_TOKEN_LEFT_PAREN, "'(' after 'for'")) return NULL;
 
     // What comes first, if anything: a declaration or an expression
     int names = reaOpenNames(p);
+    if (reaAtForEach(p)) {
+        AST *loop = parseForEach(p);
+        reaCloseNames(p, names);
+        return loop;
+    }
     AST *init = NULL;
     if (p->current.type == REA_TOKEN_SEMICOLON) {
         reaAdvance(p);
@@ -3607,13 +3861,27 @@ static AST *parseMatch(ReaParser *p) {
     return node;
 }
 
+/* `throw value;`: the semantic pass adds what the value is, once its type is known. */
 static AST *parseThrow(ReaParser *p) {
-    // There is no unwinding yet: a throw could only end the function it stands in, and never reach its catch.
-    reaGiveUp(p, p->current.line, "'throw' is not supported: it would not reach its 'catch'. Return an error value instead");
-    return NULL;
+    int line = p->current.line;
+    reaAdvance(p); // consume 'throw'
+    if (p->current.type == REA_TOKEN_SEMICOLON) {
+        reaGiveUp(p, line, "'throw' needs a value, as in 'throw \"no such file\";'");
+        return NULL;
+    }
+    AST *value = parseExpression(p);
+    if (!value || !reaExpect(p, REA_TOKEN_SEMICOLON, "';' after the value of 'throw'")) return NULL;
+    AST *call = reaCall("__rea_throw", line);
+    addChild(call, value);
+    return call;
 }
 
-/* As long as nothing can be thrown, the block is all that runs. What stands in `catch` is checked like any other code. */
+/* `try { } catch (Late e) { } catch (str e) { }`. The core has the try records (vmPascalTryEnter): __pas_try_enter()
+ * is true at first, and gives false when something thrown comes back to it.
+ *
+ *     if (__pas_try_enter()) { block; __pas_try_leave(); }
+ *     else { __pas_try_leave(); if (__rea_caught(kind)) { Late e = __rea_thrown(); ... } else ... else __rea_rethrow(); }
+ */
 static AST *parseTry(ReaParser *p) {
     int line = p->current.line;
     reaAdvance(p); // consume 'try'
@@ -3621,41 +3889,95 @@ static AST *parseTry(ReaParser *p) {
         reaExpected(p, "'{' after 'try'");
         return NULL;
     }
-    AST *tryBlock = parseBlock(p);
-    if (!reaExpect(p, REA_TOKEN_CATCH, "'catch' after the block of 'try'")) return tryBlock;
-    if (!reaExpect(p, REA_TOKEN_LEFT_PAREN, "'(' after 'catch'")) return tryBlock;
-    AST *typeNode = parsePointerParamType(p);
-    if (!typeNode) return tryBlock;
-    Token *nameTok = tokenIsIdentifierLike(p->current.type) ? copyCurrentTokenAsIdentifier(p) : NULL;
-    if (!nameTok) {
-        reaExpected(p, "a name for what is caught, after its type");
-        return tryBlock;
+    p->tries++;
+    AST *block = parseBlock(p);
+    p->tries--;
+    if (!block) return NULL;
+    if (p->current.type != REA_TOKEN_CATCH) {
+        reaExpected(p, "'catch' after the block of 'try'");
+        return block;
     }
-    reaAdvance(p);
-    if (!reaExpect(p, REA_TOKEN_RIGHT_PAREN, "')' after the name in 'catch'")) return tryBlock;
-    int names = reaOpenNames(p);
-    reaNoteName(p, nameTok->value, false, NULL);
-    AST *catchBody = parseStatement(p);
-    if (!catchBody) return tryBlock;
-    reaCloseNames(p, names);
-    AST *varNode = newASTNode(AST_VARIABLE, nameTok);
-    setTypeAST(varNode, typeNode->var_type);
-    AST *catchDecl = newASTNode(AST_VAR_DECL, NULL);
-    addChild(catchDecl, varNode);
-    setRight(catchDecl, typeNode);
-    setTypeAST(catchDecl, typeNode->var_type);
-    AST *handler = newASTNode(AST_COMPOUND, NULL);
-    addChild(handler, catchDecl);
-    addChild(handler, ensureCompound(catchBody));
-    AST *thrown = newASTNode(AST_BOOLEAN, newToken(TOKEN_FALSE, "false", line, 0));
-    setTypeAST(thrown, TYPE_BOOLEAN);
-    AST *whenThrown = newASTNode(AST_IF, NULL);
-    setLeft(whenThrown, thrown);
-    setRight(whenThrown, handler);
-    AST *whole = newASTNode(AST_COMPOUND, NULL);
-    addChild(whole, tryBlock);
-    addChild(whole, whenThrown);
+    AST *otherwise = newASTNode(AST_COMPOUND, NULL);
+    addChild(otherwise, reaCall("__pas_try_leave", line));
+    AST *before = NULL; // the `if` of the catch above
+    while (p->current.type == REA_TOKEN_CATCH) {
+        int at = p->current.line;
+        reaAdvance(p);
+        if (!reaExpect(p, REA_TOKEN_LEFT_PAREN, "'(' after 'catch'")) return block;
+        AST *type = parsePointerParamType(p);
+        if (!type) return block;
+        Token *name = tokenIsIdentifierLike(p->current.type) ? copyCurrentTokenAsIdentifier(p) : NULL;
+        if (!name) {
+            reaExpected(p, "a name for what is caught, after its type");
+            return block;
+        }
+        reaAdvance(p);
+        if (!reaExpect(p, REA_TOKEN_RIGHT_PAREN, "')' after the name in 'catch'")) return block;
+        int names = reaOpenNames(p);
+        reaNoteName(p, name->value, false, NULL);
+        AST *body = parseStatement(p);
+        reaCloseNames(p, names);
+        if (!body) return block;
+        AST *handler = newASTNode(AST_COMPOUND, NULL);
+        addChild(handler, reaDeclare(name->value, type, reaCall("__rea_thrown", at), at));
+        addChild(handler, ensureCompound(body));
+        freeToken(name);
+        AST *caught = newASTNode(AST_IF, NULL);
+        setLeft(caught, reaCall("__rea_caught", at));
+        setRight(caught, handler);
+        if (before) setExtra(before, caught);
+        else addChild(otherwise, caught);
+        before = caught;
+    }
+    if (p->current.length == 7 && strncmp(p->current.start, "finally", 7) == 0 && reaPeekToken(p).type == REA_TOKEN_LEFT_BRACE) {
+        reaGiveUp(p, p->current.line, "Rea has no 'finally': write what comes last after the 'try', and in each 'catch' that leaves");
+        return block;
+    }
+    setExtra(before, reaCall("__rea_rethrow", line));
+    addChild(block, reaCall("__pas_try_leave", line));
+    AST *whole = newASTNode(AST_IF, NULL);
+    setLeft(whole, reaCall("__pas_try_enter", line));
+    setRight(whole, block);
+    setExtra(whole, otherwise);
     return whole;
+}
+
+/* The declaration of a constant that was read, whose value the parser itself works out if it can. */
+static AST *reaConstant(ReaParser *p, Token *nameTok, AST *typeNode, VarType vtype, AST *value) {
+    AST *node = newASTNode(AST_CONST_DECL, nameTok);
+    setLeft(node, value);
+    if (typeNode) setRight(node, typeNode);
+    Value v = makeVoid();
+    if (vtype == TYPE_ARRAY) {
+        // The declared array type wins; the literal is materialised by the
+        // compiler's CONST_DECL path rather than as a scalar compiler constant.
+        setTypeAST(node, TYPE_ARRAY);
+        if (p->currentClassName && p->functionDepth == 0) {
+            reaGiveUp(p, nameTok->line, "a class cannot have an array as a constant: declare it outside the class");
+        }
+    } else {
+        setTypeAST(node, value->var_type);
+        ReaNameKind kind = REA_NAME_CONSTANT;
+        const Token *name = NULL;
+        // The program's own are known to the compiler, by name; any other is replaced by its value
+        bool inner = p->innerScopes > 0;
+        if (!inner || reaFillInConstants(p, value, &kind, &name)) v = evaluateConstantDeclaration(value, vtype);
+        if (kind == REA_NAME_VARIABLE) {
+            reaDiagf("L%d: the value of a constant must be a constant, and '%s' is a variable.\n", nameTok->line,
+                     name->value);
+            p->hadError = true;
+        } else if (isIntlikeType(vtype) && isRealType(VALUE_TYPE(v))) {
+            reaDiagf("L%d: Integer constant '%s' cannot have a real value.\n", nameTok->line, nameTok->value);
+            p->hadError = true;
+        } else if (VALUE_TYPE(v) != TYPE_VOID && VALUE_TYPE(v) != TYPE_UNKNOWN) {
+            if (inner) becomeLiteral(value, &v);
+            else addCompilerConstant(nameTok->value, &v, nameTok->line);
+            if (!typeNode) setTypeAST(node, VALUE_TYPE(v));
+        }
+    }
+    reaNoteName(p, nameTok->value, true, &v);
+    freeValue(&v);
+    return node;
 }
 
 static AST *parseConstDecl(ReaParser *p) {
@@ -3694,40 +4016,7 @@ static AST *parseConstDecl(ReaParser *p) {
     if (!reaExpect(p, REA_TOKEN_EQUAL, "'=' and the value of the constant")) return NULL;
     AST *value = reaFitArrayValues(p, typeNode, parseExpression(p), nameTok->value, nameTok->line);
     if (!value || !reaExpect(p, REA_TOKEN_SEMICOLON, "';' after the value of the constant")) return NULL;
-    AST *node = newASTNode(AST_CONST_DECL, nameTok);
-    setLeft(node, value);
-    if (typeNode) setRight(node, typeNode);
-    Value v = makeVoid();
-    if (vtype == TYPE_ARRAY) {
-        // The declared array type wins; the literal is materialised by the
-        // compiler's CONST_DECL path rather than as a scalar compiler constant.
-        setTypeAST(node, TYPE_ARRAY);
-        if (p->currentClassName && p->functionDepth == 0) {
-            reaGiveUp(p, nameTok->line, "a class cannot have an array as a constant: declare it outside the class");
-        }
-    } else {
-        setTypeAST(node, value->var_type);
-        ReaNameKind kind = REA_NAME_CONSTANT;
-        const Token *name = NULL;
-        // The program's own are known to the compiler, by name; any other is replaced by its value
-        bool inner = p->innerScopes > 0;
-        if (!inner || reaFillInConstants(p, value, &kind, &name)) v = evaluateConstantDeclaration(value, vtype);
-        if (kind == REA_NAME_VARIABLE) {
-            reaDiagf("L%d: the value of a constant must be a constant, and '%s' is a variable.\n", nameTok->line,
-                     name->value);
-            p->hadError = true;
-        } else if (isIntlikeType(vtype) && isRealType(VALUE_TYPE(v))) {
-            reaDiagf("L%d: Integer constant '%s' cannot have a real value.\n", nameTok->line, nameTok->value);
-            p->hadError = true;
-        } else if (VALUE_TYPE(v) != TYPE_VOID && VALUE_TYPE(v) != TYPE_UNKNOWN) {
-            if (inner) becomeLiteral(value, &v);
-            else addCompilerConstant(nameTok->value, &v, nameTok->line);
-            if (!typeNode) setTypeAST(node, VALUE_TYPE(v));
-        }
-    }
-    reaNoteName(p, nameTok->value, true, &v);
-    freeValue(&v);
-    return node;
+    return reaConstant(p, nameTok, typeNode, vtype, value);
 }
 
 static AST *parseTypeAlias(ReaParser *p) {
@@ -3985,6 +4274,7 @@ static bool reaStartsExpression(ReaTokenType t) {
         case REA_TOKEN_MYSELF:
         case REA_TOKEN_MINUS:
         case REA_TOKEN_BANG:
+        case REA_TOKEN_TILDE:
         case REA_TOKEN_LEFT_PAREN:
             return true;
         default:
@@ -3992,8 +4282,126 @@ static bool reaStartsExpression(ReaTokenType t) {
     }
 }
 
+/* A static member that was read: a function, a variable or several. */
+static void addStaticMember(AST *statics, AST *decl, const char *cls, int line) {
+    if (decl->type == AST_COMPOUND) {
+        for (int i = 0; i < decl->child_count; i++) {
+            if (decl->children[i]) addStaticMember(statics, decl->children[i], cls, line);
+            decl->children[i] = NULL;
+        }
+        freeAST(decl);
+        return;
+    }
+    if (decl->type == AST_VAR_DECL && decl->child_count > 0) reaNameStatic(decl->children[0]->token, cls);
+    addChild(statics, decl);
+}
+
+/* The name of a member without that of its class. */
+static const char *reaMemberName(const AST *member) {
+    const Token *token = member && member->type == AST_VAR_DECL && member->child_count > 0 ? member->children[0]->token
+                         : member ? member->token : NULL;
+    if (!token || !token->value) return "";
+    const char *own = strpbrk(token->value, ".$");
+    return own ? own + 1 : token->value;
+}
+
+static void checkStaticMember(ReaParser *p, const AST *statics, int index, const AST *record, const AST *methods) {
+    const AST *member = statics->children[index];
+    const char *name = reaMemberName(member);
+    bool twice = false;
+    for (int i = 0; i < index; i++) twice = twice || strcasecmp(reaMemberName(statics->children[i]), name) == 0;
+    for (int i = 0; i < record->child_count; i++) twice = twice || strcasecmp(reaMemberName(record->children[i]), name) == 0;
+    for (int i = 0; i < methods->child_count; i++) twice = twice || strcasecmp(reaMemberName(methods->children[i]), name) == 0;
+    if (!twice) return;
+    const Token *token = member->type == AST_VAR_DECL ? member->children[0]->token : member->token;
+    reaDiagf("L%d: the class has two members called '%s'.\n", token->line, name);
+    p->hadError = true;
+}
+
+/* `enum Color { RED, GREEN = 5, BLUE }`: whole numbers with names, which count on from the one before. The type
+ * is another name for int; a value is `RED` or `Color.RED`. Without a name the values are all there is. */
+static AST *parseEnum(ReaParser *p) {
+    reaAdvance(p); // consume 'enum'
+    Token *name = p->current.type != REA_TOKEN_LEFT_BRACE ? copyCurrentTokenAsIdentifier(p) : NULL;
+    int line = p->current.line;
+    if (name && typeNameAlreadyDefined(name->value)) {
+        char why[MAX_SYMBOL_LENGTH + 64];
+        snprintf(why, sizeof(why), "type '%s' already defined", name->value);
+        reaGiveUp(p, line, why);
+        return NULL;
+    }
+    if (name) reaAdvance(p);
+    int from = p->current.line;
+    reaAdvance(p); // consume '{'
+    AST *whole = newASTNode(AST_COMPOUND, NULL);
+    whole->is_global_scope = p->functionDepth == 0;
+    whole->i_val = 1;
+    if (name) {
+        AST *type = newASTNode(AST_TYPE_DECL, name), *same = reaInt64(line);
+        setLeft(type, same);
+        setTypeAST(type, TYPE_INT64);
+        insertType(name->value, same);
+        addChild(whole, type);
+    }
+    Token *before = NULL;
+    while (p->current.type != REA_TOKEN_RIGHT_BRACE) {
+        Token *item = tokenIsIdentifierLike(p->current.type) ? copyCurrentTokenAsIdentifier(p) : NULL;
+        if (!item) {
+            reaExpected(p, "a name in the list of 'enum'");
+            return whole;
+        }
+        reaAdvance(p);
+        for (int i = 0; i < whole->child_count; i++) {
+            const AST *other = whole->children[i];
+            if (other->type != AST_CONST_DECL || strcasecmp(other->token->value, item->value) != 0) continue;
+            char why[MAX_SYMBOL_LENGTH + 64];
+            snprintf(why, sizeof(why), "'%s' stands twice in the list of 'enum'", item->value);
+            reaGiveUp(p, item->line, why);
+            return whole;
+        }
+        AST *value;
+        if (p->current.type == REA_TOKEN_EQUAL) {
+            reaAdvance(p);
+            value = parseConditional(p);
+            if (!value) return whole;
+        } else {
+            value = newASTNode(AST_NUMBER, newToken(TOKEN_INTEGER_CONST, before ? "1" : "0", item->line, 0));
+            setTypeAST(value, TYPE_INT64);
+            value->i_val = before ? 1 : 0;
+            if (before) {
+                AST *next = newASTNode(AST_BINARY_OP, newToken(TOKEN_PLUS, "+", item->line, 0));
+                setLeft(next, reaVariable(before->value, TYPE_INT64, item->line));
+                setRight(next, value);
+                setTypeAST(next, TYPE_INT64);
+                value = next;
+            }
+        }
+        for (int qualified = 0; qualified < (name ? 2 : 1) && !p->hadError; qualified++) {
+            Token *called = newToken(TOKEN_IDENTIFIER, item->value, item->line, 0);
+            if (qualified) reaNameStatic(called, name->value);
+            addChild(whole, reaConstant(p, called, reaInt64(item->line), TYPE_INT64, qualified ? copyAST(value) : value));
+            freeToken(called);
+        }
+        if (before) freeToken(before);
+        before = item;
+        if (p->hadError) return whole;
+        if (p->current.type != REA_TOKEN_COMMA) break;
+        reaAdvance(p);
+    }
+    if (before) freeToken(before);
+    if (name) freeToken(name);
+    reaExpectClosingBrace(p, "enum", from);
+    if (p->current.type == REA_TOKEN_SEMICOLON) reaAdvance(p);
+    return whole;
+}
+
 static AST *parseStatement(ReaParser *p) {
     if (reaNestedTooDeeply(p)) return NULL;
+    if (p->current.length == 4 && strncmp(p->current.start, "enum", 4) == 0 &&
+        (reaPeekToken(p).type == REA_TOKEN_LEFT_BRACE ||
+         (tokenIsIdentifierLike(reaPeekToken(p).type) && reaPeekToken2(p).type == REA_TOKEN_LEFT_BRACE))) {
+        return parseEnum(p);
+    }
     if (p->current.type == REA_TOKEN_EXPORT) {
         int line = p->current.line;
         reaAdvance(p); // consume 'export'
@@ -4081,7 +4489,7 @@ static AST *parseStatement(ReaParser *p) {
         if (classNameTok->value) {
             insertType(classNameTok->value, recordAst);
         }
-        AST *methods = newASTNode(AST_COMPOUND, NULL);
+        AST *methods = newASTNode(AST_COMPOUND, NULL), *statics = newASTNode(AST_COMPOUND, NULL);
         const char* prevClass = p->currentClassName;
         const char* prevParent = p->currentParentClassName;
         int prevIndex = p->currentMethodIndex;
@@ -4097,10 +4505,21 @@ static AST *parseStatement(ReaParser *p) {
                 continue;
             }
             AST *decl = NULL;
+            ReaTokenType next = reaPeekToken(p).type;
+            bool isStatic = p->current.length == 6 && strncmp(p->current.start, "static", 6) == 0 &&
+                            (next == REA_TOKEN_CONST || tokenIsNameToken(next));
+            if (isStatic) reaAdvance(p); // a constant belongs to the class anyway
+            int line = p->current.line;
             if (p->current.type == REA_TOKEN_CONST) {
                 decl = parseConstDecl(p);
             } else if (tokenIsNameToken(p->current.type)) {
+                p->inStatic = isStatic;
                 decl = parseVarDecl(p);
+                p->inStatic = false;
+                if (decl && isStatic) {
+                    addStaticMember(statics, decl, classNameTok->value, line);
+                    continue;
+                }
             }
             if (!decl) {
                 reaReportExpected(p, "a field or a method of the class", true); // unless it is said already
@@ -4123,6 +4542,7 @@ static AST *parseStatement(ReaParser *p) {
         p->classScopes = outerScopes;
         reaExpectClosingBrace(p, "class", from);
 
+        for (int i = 0; i < statics->child_count; i++) checkStaticMember(p, statics, i, recordAst, methods);
         p->currentClassName = prevClass;
         p->currentParentClassName = prevParent;
         p->currentMethodIndex = prevIndex;
@@ -4139,6 +4559,11 @@ static AST *parseStatement(ReaParser *p) {
         AST *bundle = newASTNode(AST_COMPOUND, NULL);
         bundle->is_global_scope = true; // mark for top-level flattening
         addChild(bundle, typeDecl);
+        for (int i = 0; i < statics->child_count; i++) {
+            addChild(bundle, statics->children[i]);
+            statics->children[i] = NULL;
+        }
+        freeAST(statics);
         // append methods
         if (methods && methods->child_count > 0) {
             for (int mi = 0; mi < methods->child_count; mi++) {
@@ -4160,17 +4585,17 @@ static AST *parseStatement(ReaParser *p) {
     if (p->current.type == REA_TOKEN_IF) {
         return parseIf(p);
     }
-    if (p->current.type == REA_TOKEN_WHILE) {
-        return parseWhile(p);
-    }
-    if (p->current.type == REA_TOKEN_DO) {
-        return parseDoWhile(p);
-    }
-    if (p->current.type == REA_TOKEN_FOR) {
-        return parseFor(p);
-    }
-    if (p->current.type == REA_TOKEN_SWITCH) {
-        return parseSwitch(p);
+    if (p->current.type == REA_TOKEN_WHILE || p->current.type == REA_TOKEN_DO || p->current.type == REA_TOKEN_FOR ||
+        p->current.type == REA_TOKEN_SWITCH) {
+        ReaTokenType what = p->current.type;
+        int breakTries = p->breakTries, loopTries = p->loopTries;
+        p->breakTries = p->tries;
+        if (what != REA_TOKEN_SWITCH) p->loopTries = p->tries;
+        AST *loop = what == REA_TOKEN_WHILE ? parseWhile(p) : what == REA_TOKEN_DO ? parseDoWhile(p)
+                    : what == REA_TOKEN_FOR ? parseFor(p) : parseSwitch(p);
+        p->breakTries = breakTries;
+        p->loopTries = loopTries;
+        return loop;
     }
     if (p->current.type == REA_TOKEN_MATCH && looksLikeMatchStatement(p)) {
         return parseMatch(p);
@@ -4336,7 +4761,7 @@ AST *parseRea(const char *source) {
 }
 
 static AST *parseReaSource(const char *source) {
-    ReaParser p;
+    ReaParser p = {0};
     reaInitLexer(&p.lexer, source);
     p.current = (ReaToken){.type = REA_TOKEN_EOF, .start = source, .length = 0, .line = 1};
     p.writeLine = 0;

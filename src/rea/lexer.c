@@ -386,22 +386,24 @@ ReaToken reaNextToken(ReaLexer *lexer) {
             return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_BANG_EQUAL : REA_TOKEN_BANG, start);
         case '&':
             if (match(lexer, '&')) return makeToken(lexer, REA_TOKEN_AND_AND, start);
-            return makeToken(lexer, REA_TOKEN_AND, start);
+            return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_AND_EQUAL : REA_TOKEN_AND, start);
         case '|':
             if (match(lexer, '|')) return makeToken(lexer, REA_TOKEN_OR_OR, start);
-            return makeToken(lexer, REA_TOKEN_OR, start);
+            return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_OR_EQUAL : REA_TOKEN_OR, start);
         case '^':
-            return makeToken(lexer, REA_TOKEN_XOR, start);
+            return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_XOR_EQUAL : REA_TOKEN_XOR, start);
+        case '~':
+            return makeToken(lexer, REA_TOKEN_TILDE, start);
         case '=':
             return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_EQUAL_EQUAL : REA_TOKEN_EQUAL, start);
         case '<':
             if (match(lexer, '<')) {
-                return makeToken(lexer, REA_TOKEN_SHIFT_LEFT, start);
+                return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_SHIFT_LEFT_EQUAL : REA_TOKEN_SHIFT_LEFT, start);
             }
             return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_LESS_EQUAL : REA_TOKEN_LESS, start);
         case '>':
             if (match(lexer, '>')) {
-                return makeToken(lexer, REA_TOKEN_SHIFT_RIGHT, start);
+                return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_SHIFT_RIGHT_EQUAL : REA_TOKEN_SHIFT_RIGHT, start);
             }
             return makeToken(lexer, match(lexer, '=') ? REA_TOKEN_GREATER_EQUAL : REA_TOKEN_GREATER, start);
         case '#':
@@ -548,6 +550,12 @@ const char* reaTokenTypeToString(ReaTokenType type) {
         case REA_TOKEN_XOR: return "XOR";
         case REA_TOKEN_SHIFT_LEFT: return "SHIFT_LEFT";
         case REA_TOKEN_SHIFT_RIGHT: return "SHIFT_RIGHT";
+        case REA_TOKEN_SHIFT_LEFT_EQUAL: return "SHIFT_LEFT_EQUAL";
+        case REA_TOKEN_SHIFT_RIGHT_EQUAL: return "SHIFT_RIGHT_EQUAL";
+        case REA_TOKEN_AND_EQUAL: return "AND_EQUAL";
+        case REA_TOKEN_OR_EQUAL: return "OR_EQUAL";
+        case REA_TOKEN_XOR_EQUAL: return "XOR_EQUAL";
+        case REA_TOKEN_TILDE: return "TILDE";
         case REA_TOKEN_GREATER: return "GREATER";
         case REA_TOKEN_GREATER_EQUAL: return "GREATER_EQUAL";
         case REA_TOKEN_LESS: return "LESS";
