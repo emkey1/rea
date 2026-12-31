@@ -38,11 +38,8 @@ AST* rea_lookupType(const char* name) {
     // First search any user-defined types that have been registered via
     // insertType().  The table lives in globals.c and is shared across the
     // front ends.
-    for (TypeEntry* entry = type_table; entry; entry = entry->next) {
-        if (entry->name && name && strcasecmp(entry->name, name) == 0) {
-            return entry->typeAST;
-        }
-    }
+    const TypeEntry* entry = findTypeEntry(name);
+    if (entry) return entry->typeAST;
 
     // If no user-defined type matches, fall back to a small set of builtin
     // names.  We construct a transient AST node with the appropriate VarType so
@@ -91,10 +88,12 @@ void rea_insertType(const char* name, AST* typeDef) {
     if (!entry) return;
     entry->levels = typeLevels(typeDef);
     entry->name = strdup(name);
-    entry->typeAST = copyAST(typeDef);
-    entry->next = type_table;
-    type_table = entry;
-    pscalNoteTypeTablesChanged();
+    if (!entry->name) {
+        free(entry);
+        return;
+    }
+    typeEntryTakes(entry, copyAST(typeDef));
+    typeTableAdd(entry);
 }
 
 AST* rea_newASTNode(ASTNodeType type, Token* token) {

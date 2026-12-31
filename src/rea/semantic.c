@@ -1,4 +1,5 @@
 #include "rea/semantic.h"
+#include "common/name_index.h"
 #include "symbol/symbol.h"
 #include "core/globals.h"
 #include "core/types.h"
@@ -273,11 +274,13 @@ static bool isLocalDeclaredAfterUse(const AST *decl, const AST *use) {
     for (const AST *scope = use ? use->parent : NULL; scope; child = scope, scope = scope->parent) {
         if (child->type == AST_FUNCTION_DECL || child->type == AST_PROCEDURE_DECL) return false;
         if (scope->type != AST_COMPOUND) continue;
-        int at = -1, declAt = -1;
+#ifdef PSCAL_CHECK_DECL_INDEX
         for (int i = 0; i < scope->child_count; i++) {
-            if (scope->children[i] == child) at = i;
-            if (scope->children[i] == decl) declAt = i;
+            if (decl && scope->children[i] == decl && decl->parent != scope) abort();
         }
+#endif
+        if (!decl || decl->parent != scope) continue;
+        int at = astSlotInParent((AST *)child), declAt = astSlotInParent((AST *)decl);
         if (declAt >= 0) return at >= 0 && declAt > at;
     }
     return false;
@@ -1522,7 +1525,7 @@ static AST *findGlobalFunctionDecl(const char *name) {
     if (!gProgramRoot || !name) return NULL;
     AST *decls = getDeclsCompound(gProgramRoot);
     if (!decls) return NULL;
-    for (int i = 0; i < decls->child_count; i++) {
+    for (int i = astNextDeclaring(decls, name, 0); i < decls->child_count; i = astNextDeclaring(decls, name, i + 1)) {
         AST *child = decls->children[i];
         if (!child) continue;
         if ((child->type == AST_FUNCTION_DECL || child->type == AST_PROCEDURE_DECL) &&
@@ -2478,6 +2481,12 @@ static void setTokenText(Token *token, const char *text) {
     token->length = strlen(copy);
 }
 
+/* A declaration gets another name, `token` in it being the one that it had. */
+static void renameDeclaration(AST *decl, Token *token, const char *text) {
+    setTokenText(token, text);
+    astListChanged(decl->type == AST_VAR_DECL ? decl : decl->parent);
+}
+
 static DeclaredName *findDeclaredName(NameScopes *n, const char *name, bool isRoutine, int from) {
     for (int i = n->chains[hashFunctionName(name)]; i >= from; i = n->names[i].before) {
         if (n->names[i].is_routine == isRoutine && strcasecmp(n->names[i].name, name) == 0) return &n->names[i];
@@ -2620,7 +2629,7 @@ static void declareInnerRoutine(NameScopes *n, AST *decl) {
     }
     const DeclaredName *known = findDeclaredName(n, name, true, n->scope);
     if (!known || !known->becomes) return;
-    setTokenText(decl->token, known->becomes);
+    renameDeclaration(decl, decl->token, known->becomes);
     if (!table || hashTableLookup(table, known->becomes)) return;
     Symbol *sym = (Symbol *)calloc(1, sizeof(Symbol));
     if (!sym) return;
@@ -3074,7 +3083,7 @@ static void settleOutside(NameScopes *n, AST *decl, const char *prefix) {
         for (int i = 0; prefix && i < (isConstant ? 1 : decl->child_count); i++) {
             Token *token = isConstant ? decl->token : decl->children[i] ? decl->children[i]->token : NULL;
             char *prefixed = token && token->value ? prefixedName(prefix, token->value) : NULL;
-            if (prefixed) setTokenText(token, prefixed);
+            if (prefixed) renameDeclaration(decl, token, prefixed);
             free(prefixed);
         }
     } else if (decl->type == AST_FUNCTION_DECL || decl->type == AST_PROCEDURE_DECL) {
@@ -3083,7 +3092,7 @@ static void settleOutside(NameScopes *n, AST *decl, const char *prefix) {
         const char *mark = prefix ? strchr(prefix, '@') : NULL;
         char *marked = mark && decl->token && decl->token->value && !strchr(decl->token->value, '.')
                            ? prefixedName(mark, decl->token->value) : NULL;
-        if (marked) setTokenText(decl->token, marked);
+        if (marked) renameDeclaration(decl, decl->token, marked);
         free(marked);
     } else {
         settleNames(n, decl);
@@ -3363,7 +3372,7 @@ static void settleNames(NameScopes *n, AST *node) {
                 bool taken = hidden && n->routines == 0 && hidden->decl->type == AST_CONST_DECL;
                 char *becomes = taken || isUsedAbove(n, var->token, hidden) ? numberedName(var->token->value) : NULL;
                 declareValueName(n, node, var->token, becomes, false);
-                if (becomes) setTokenText(var->token, becomes);
+                if (becomes) renameDeclaration(node, var->token, becomes);
                 free(becomes);
             }
             return;
@@ -3378,7 +3387,7 @@ static void settleNames(NameScopes *n, AST *node) {
                 bool above = isUsedAbove(n, node->token, findDeclaredName(n, node->token->value, false, 0));
                 char *becomes = above || n->blocks > 0 ? numberedName(node->token->value) : NULL;
                 declareValueName(n, node, node->token, becomes, true);
-                if (becomes) setTokenText(node->token, becomes);
+                if (becomes) renameDeclaration(node, node->token, becomes);
                 free(becomes);
             }
             return;
@@ -3481,6 +3490,7 @@ typedef struct {
 
 static PSCAL_THREAD_LOCAL DeclaredTypeName *gDeclaredTypes = NULL;
 static PSCAL_THREAD_LOCAL int gDeclaredTypeCount = 0;
+static PSCAL_THREAD_LOCAL NameIndex gDeclaredTypeIndex;
 static PSCAL_THREAD_LOCAL int gDeclaredTypeCapacity = 0;
 static PSCAL_THREAD_LOCAL bool gTypeDeclaredTwice = false;
 
@@ -3508,6 +3518,7 @@ static void clearDeclaredTypes(void) {
     free(gDeclaredTypes);
     gDeclaredTypes = NULL;
     gDeclaredTypeCount = gDeclaredTypeCapacity = 0;
+    nameIndexFree(&gDeclaredTypeIndex);
     gTypeDeclaredTwice = false;
     while (gWrongTypeCount > 0) free(gWrongTypes[--gWrongTypeCount]);
     free(gWrongTypes);
@@ -3515,7 +3526,9 @@ static void clearDeclaredTypes(void) {
 }
 
 static const DeclaredTypeName *findDeclaredType(const char *name) {
-    for (int i = 0; name && i < gDeclaredTypeCount; i++) {
+    if (!name) return NULL;
+    const NameIndex *index = &gDeclaredTypeIndex;
+    for (int i = nameIndexNewest(index, name, strlen(name)); i >= 0; i = nameIndexOlder(index, i)) {
         if (strcasecmp(gDeclaredTypes[i].decl->token->value, name) == 0) return &gDeclaredTypes[i];
     }
     return NULL;
@@ -3547,6 +3560,10 @@ static void declareTypeName(AST *decl) {
         }
         gDeclaredTypes = types;
         gDeclaredTypeCapacity = capacity;
+    }
+    if (!nameIndexAdd(&gDeclaredTypeIndex, decl->token->value, strlen(decl->token->value))) {
+        fprintf(stderr, "Memory allocation failure noting the types of a program.\n");
+        EXIT_FAILURE_HANDLER();
     }
     gDeclaredTypes[gDeclaredTypeCount++] = (DeclaredTypeName){decl, gImportingModulePath};
 }
@@ -3919,6 +3936,7 @@ static void flattenDeclarationCompounds(AST *node) {
     node->children = flattened;
     node->child_count = outIndex;
     node->child_capacity = outIndex;
+    astListChanged(node);
 }
 
 static AST *findDeclInCompound(AST *node, const char *ident, int referenceLine) {
@@ -3996,7 +4014,10 @@ static void resetClosureRegistry(void) {
     closureRegistryReset(&gClosureRegistry);
 }
 
+static void forgetRoutines(void);
+
 static void destroyClosureRegistry(void) {
+    forgetRoutines();
     if (!gClosureRegistryInitialized) {
         return;
     }
@@ -4116,22 +4137,59 @@ static void analyzeClosureCaptures(AST *node) {
     }
 }
 
-static AST *findFunctionInSubtree(AST *node, const char *name) {
-    if (!node || astNoRoomFor(node) || !name) return NULL;
-    if ((node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) &&
-        node->token && node->token->value &&
-        strcasecmp(node->token->value, name) == 0) {
-        return node;
+/* The routines in one tree, in the order of a walk through it. The checks of a body's calls ask for the same body each
+ * time, and walking it for each of them took a time that grew with the square of its size. */
+static PSCAL_THREAD_LOCAL struct {
+    AST *tree;
+    unsigned changes; /* astRoutineChanges() when the list was made */
+    AST **routines;
+    int count, capacity;
+} gRoutinesOf;
+
+static void forgetRoutines(void) {
+    free(gRoutinesOf.routines);
+    memset(&gRoutinesOf, 0, sizeof(gRoutinesOf));
+}
+
+static bool listRoutines(AST *node) {
+    if (!node || astNoRoomFor(node)) return true;
+    if ((node->type == AST_FUNCTION_DECL || node->type == AST_PROCEDURE_DECL) && node->token && node->token->value) {
+        if (gRoutinesOf.count == gRoutinesOf.capacity) {
+            int capacity = gRoutinesOf.capacity ? gRoutinesOf.capacity * 2 : 16;
+            AST **grown = realloc(gRoutinesOf.routines, (size_t)capacity * sizeof(AST *));
+            if (!grown) return false;
+            gRoutinesOf.routines = grown;
+            gRoutinesOf.capacity = capacity;
+        }
+        gRoutinesOf.routines[gRoutinesOf.count++] = node;
     }
-    AST *found = findFunctionInSubtree(astOwnLeft(node), name);
-    if (found) return found;
-    found = findFunctionInSubtree(node->right, name);
-    if (found) return found;
-    found = findFunctionInSubtree(node->extra, name);
-    if (found) return found;
+    if (!listRoutines(astOwnLeft(node)) || !listRoutines(node->right) || !listRoutines(node->extra)) return false;
     for (int i = 0; i < node->child_count; i++) {
-        found = findFunctionInSubtree(node->children[i], name);
-        if (found) return found;
+        if (!listRoutines(node->children[i])) return false;
+    }
+    return true;
+}
+
+static AST *findFunctionInSubtree(AST *node, const char *name) {
+    if (!node || !name) return NULL;
+    bool known = gRoutinesOf.tree == node && gRoutinesOf.changes == astRoutineChanges();
+#ifdef PSCAL_CHECK_DECL_INDEX
+    if (known) {
+        int count = gRoutinesOf.count;
+        gRoutinesOf.count = 0;
+        listRoutines(node);
+        if (gRoutinesOf.count != count) abort();
+    }
+#endif
+    if (!known) {
+        gRoutinesOf.tree = node;
+        gRoutinesOf.changes = astRoutineChanges();
+        gRoutinesOf.count = 0;
+        if (!listRoutines(node)) gRoutinesOf.tree = NULL;
+    }
+    for (int i = 0; i < gRoutinesOf.count; i++) {
+        AST *routine = gRoutinesOf.routines[i];
+        if (routine->token && routine->token->value && strcasecmp(routine->token->value, name) == 0) return routine;
     }
     return NULL;
 }
@@ -4472,6 +4530,7 @@ static void ensureSelfParam(AST *node, const char *cls) {
     }
     node->children[0] = varDecl;
     varDecl->parent = node;
+    astListChanged(node);
 }
 
 static void collectMethods(AST *node) {
@@ -4581,6 +4640,7 @@ static void collectMethods(AST *node) {
                             parent->children[k] = parent->children[k + 1];
                         }
                         parent->child_count--;
+                        astListChanged(parent);
                         param = node->children[0];
                         break;
                     }

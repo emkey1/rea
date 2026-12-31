@@ -2,6 +2,7 @@
 #include "rea/parser.h"
 #include "ast/ast.h"
 #include "core/types.h"
+#include "core/type_registry.h"
 #include "symbol/symbol.h"
 #include "core/utils.h"
 #include "core/globals.h"
@@ -378,13 +379,7 @@ static void ensureGenericFrameCapacity(ReaParser *p) {
 }
 
 static bool typeNameAlreadyDefined(const char *name) {
-    if (!name) return false;
-    for (TypeEntry *entry = type_table; entry; entry = entry->next) {
-        if (entry->name && strcasecmp(entry->name, name) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return findTypeEntry(name) != NULL;
 }
 
 static void ensureGenericNameCapacity(ReaParser *p) {
